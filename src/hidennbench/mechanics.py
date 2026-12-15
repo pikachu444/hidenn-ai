@@ -168,7 +168,7 @@ class Discretization:
         w = qd.w * self.t * rho
         m = np.zeros(self.interp.n_nodes)
         np.add.at(m, qd.idx, w[:, None] * qd.N)
-        if np.all(m > 0):
+        if np.all(m > 1e-3 * m.mean()):
             return m
         diag = np.zeros(self.interp.n_nodes)
         np.add.at(diag, qd.idx, w[:, None] * qd.N ** 2)
