@@ -186,21 +186,22 @@ def e6():
             x = X[:nv] + u[:nv]
             tri = Triangulation(x[:, 0], x[:, 1], el)
             if ep is not None:
-                a.tripcolor(tri, facecolors=ep.reshape(len(el), -1).mean(1), vmin=0, vmax=vmax, cmap="viridis")
+                pc = a.tripcolor(tri, facecolors=ep.reshape(len(el), -1).mean(1), vmin=0, vmax=vmax, cmap="viridis")
+                a._pc = pc
             else:
-                a.tripcolor(tri, facecolors=np.zeros(len(el)), cmap="Greys", vmin=0, vmax=1)
+                a.tripcolor(tri, facecolors=np.full(len(el), 0.35), cmap="Greys", vmin=0, vmax=1)
             a.triplot(tri, lw=0.15, color="k", alpha=0.5)
         a.set_aspect("equal")
         a.set_xlim(0, 20)
-        a.set_ylim(-6, 3)
+        a.set_ylim(-8, 4)
         a.set_title(title, fontsize=8)
 
     vmax = float(ref["epb"].max())
     draw(ax[0], ref, "reference T6 (h = 0.125 mm)", vmax)
     for a, kind in zip(ax[1:], ("FEM-T3", "FEM-T6", "CH_1_2_2.5")):
         draw(a, np.load(R / f"e6/{kind}_h0.5.npz"), f"{LBL[kind]} (h = 0.5 mm)", vmax)
-    fig.tight_layout()
-    fig.savefig(FIG / "e6_deformed.png")
+    fig.colorbar(ax[0]._pc, ax=list(ax), shrink=0.8, label="equivalent plastic strain (beam)")
+    fig.savefig(FIG / "e6_deformed.png", bbox_inches="tight")
     plt.close(fig)
     fig, a = plt.subplots(figsize=(6, 3.4))
     a.plot(ref["t"] * 1e6, ref["mid"], "k", lw=2, label="reference")
