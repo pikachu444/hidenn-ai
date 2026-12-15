@@ -72,13 +72,21 @@ class Interpolant:
     def dim(self) -> int:
         return self.mesh.dim
 
+    def evaluate_chunked(self, elem: np.ndarray, bary: np.ndarray, chunk: int = 2048) -> PointData:
+        """:meth:`evaluate` in blocks of points to bound temporary memory
+        (C-HiDeNN builds (points x patch x patch) arrays)."""
+        if len(elem) <= chunk:
+            return self.evaluate(elem, bary)
+        parts = [self.evaluate(elem[i:i + chunk], bary[i:i + chunk]) for i in range(0, len(elem), chunk)]
+        return PointData(*(np.concatenate([getattr(q, f) for q in parts]) for f in ("idx", "N", "dN", "xy", "elem")))
+
     def quadrature(self, degree: int = 4) -> PointData:
         """Quadrature points of every simplex, exact to the given degree."""
         bary, wts = simplex_rule(self.dim, degree)
         ne = self.mesh.n_elems
         elem = np.repeat(np.arange(ne), len(wts))
         b = np.tile(bary, (ne, 1))
-        pd = self.evaluate(elem, b)
+        pd = self.evaluate_chunked(elem, b)
         vol = np.abs(self.mesh.signed_volumes())
         pd.w = (vol[:, None] * wts[None, :]).ravel()
         return pd
@@ -105,7 +113,7 @@ class Interpolant:
             normal = c / (2 * meas[:, None])
         elem = np.repeat(self.mesh.element_of_facets(facets), len(fw))
         bary = barycentric(x[self.mesh.elems[elem]], pts)
-        pd = self.evaluate(elem, bary)
+        pd = self.evaluate_chunked(elem, bary)
         pd.w = (meas[:, None] * fw[None, :]).ravel()
         return pd, np.repeat(normal, len(fw), axis=0)
 
@@ -116,7 +124,7 @@ class Interpolant:
     def at_points(self, pts: np.ndarray) -> PointData:
         elem, bary = self.mesh.find_element(pts)
         b = np.clip(bary, 0.0, 1.0)
-        return self.evaluate(elem, b / b.sum(1, keepdims=True))
+        return self.evaluate_chunked(elem, b / b.sum(1, keepdims=True))
 
     def at_nodes(self) -> PointData:
         """Evaluate at the nodes themselves (one owning element per node)."""

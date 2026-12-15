@@ -104,8 +104,9 @@ class Discretization:
         dofs = (d * idx_e[:, :, None] + np.arange(d)[None, None, :]).reshape(ne, n_e)
         Dw = (w[:, None, None] * D).reshape(ne, nqe, d * d, d * d)
         dNe = dN.reshape(ne, nqe, S, d)
-        Ke = np.empty((ne, n_e, n_e))
-        chunk = max(1, int(2e7 // (nqe * d * d * n_e * 8)))
+        K = sp.csr_matrix((self.n_dof, self.n_dof))
+        # chunk size bounded by memory of the dense element blocks (~150 MB)
+        chunk = max(1, int(1.5e8 // (8 * (n_e * n_e + nqe * d * d * n_e * 2))))
         for s0 in range(0, ne, chunk):
             sl = slice(s0, s0 + chunk)
             B = np.zeros((dNe[sl].shape[0], nqe, d, d, S, d))
@@ -113,10 +114,11 @@ class Discretization:
                 B[:, :, i, :, :, i] = dNe[sl].transpose(0, 1, 3, 2)
             B = B.reshape(-1, nqe, d * d, n_e)
             DB = np.einsum("eqac,eqcd->eqad", Dw[sl], B)
-            Ke[sl] = np.einsum("eqab,eqad->ebd", B, DB)
-        rows = np.repeat(dofs, n_e, axis=1).ravel()
-        cols = np.tile(dofs, (1, n_e)).ravel()
-        K = sp.coo_matrix((Ke.ravel(), (rows, cols)), shape=(self.n_dof, self.n_dof)).tocsr()
+            Ke = np.einsum("eqab,eqad->ebd", B, DB)
+            dch = dofs[sl]
+            rows = np.repeat(dch, n_e, axis=1).ravel()
+            cols = np.tile(dch, (1, n_e)).ravel()
+            K = K + sp.coo_matrix((Ke.ravel(), (rows, cols)), shape=(self.n_dof, self.n_dof)).tocsr()
         K.eliminate_zeros()
         return K
 
@@ -156,12 +158,17 @@ class Discretization:
         beta = alpha * lam_mu / h
         w = pd.w * self.t
         NvP, TP = Nv[:, comp, :], T[:, comp, :]
-        Kq = (-np.einsum("pa,pb->pab", NvP, TP) - np.einsum("pa,pb->pab", TP, NvP)
-              + beta * np.einsum("pa,pb->pab", NvP, NvP)) * w[:, None, None]
         dofs = (d * pd.idx[:, :, None] + np.arange(d)).reshape(pd.n_pts, d * S)
-        rows = np.repeat(dofs, d * S, axis=1).ravel()
-        cols = np.tile(dofs, (1, d * S)).ravel()
-        K = sp.coo_matrix((Kq.ravel(), (rows, cols)), shape=(self.n_dof, self.n_dof)).tocsr()
+        K = sp.csr_matrix((self.n_dof, self.n_dof))
+        n_e = d * S
+        chunk = max(1, int(1e8 // (8 * n_e * n_e)))
+        for s0 in range(0, pd.n_pts, chunk):
+            sl = slice(s0, s0 + chunk)
+            Kq = (-np.einsum("pa,pb->pab", NvP[sl], TP[sl]) - np.einsum("pa,pb->pab", TP[sl], NvP[sl])
+                  + beta * np.einsum("pa,pb->pab", NvP[sl], NvP[sl])) * w[sl, None, None]
+            rows = np.repeat(dofs[sl], n_e, axis=1).ravel()
+            cols = np.tile(dofs[sl], (1, n_e)).ravel()
+            K = K + sp.coo_matrix((Kq.ravel(), (rows, cols)), shape=(self.n_dof, self.n_dof)).tocsr()
         g = np.zeros(pd.n_pts) if g_fn is None else np.asarray(g_fn(pd.xy))
         fq = (-TP + beta * NvP) * (w * g)[:, None]
         f = np.zeros(self.n_dof)
