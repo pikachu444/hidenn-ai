@@ -166,8 +166,8 @@ def e5():
             d = np.load(R / f"e5/{kind}_{mesh}.npz")
             _deformed(a, d, None, fill=_elem_ep(d), vmax=vmax, title=f"{LBL[kind]} {mesh}")
         for a in ax:
-            a.set_xlim(0, 9)
-            a.set_ylim(-0.2, 26)
+            a.set_xlim(0, 14)
+            a.set_ylim(-0.2, 24)
         fig.colorbar(pc, ax=ax, shrink=0.7, label="equivalent plastic strain")
         fig.savefig(FIG / f"e5_taylor_{mesh}.png", bbox_inches="tight")
         plt.close(fig)
@@ -177,7 +177,8 @@ def e6():
     if not (R / "e6/results.json").exists():
         return
     ref = np.load(R / "e6/reference.npz")
-    fig, ax = plt.subplots(2, 2, figsize=(12, 5))
+    fig, ax = plt.subplots(2, 2, figsize=(12, 6.2))
+    fig.subplots_adjust(hspace=0.45)
     ax = ax.ravel()
 
     def draw(a, d, title, vmax):
@@ -221,10 +222,10 @@ def e7():
     ref = np.load(R / "e7/reference.npz")
     vmax = float(_elem_ep(ref).max())
     fig, ax = plt.subplots(1, 4, figsize=(13, 3.6))
-    pc = _deformed(ax[0], ref, None, fill=_elem_ep(ref), vmax=vmax, title="reference T6 (16 cells thru wall)")
+    pc = _deformed(ax[0], ref, None, fill=_elem_ep(ref), vmax=vmax, title="reference T6\n(8 T6 cells through wall)")
     for a, kind in zip(ax[1:], ("FEM-T3", "FEM-T6", "CH_1_2_2.5")):
         d = np.load(R / f"e7/{kind}_nr2.npz")
-        _deformed(a, d, None, fill=_elem_ep(d), vmax=vmax, title=f"{LBL[kind]} (2 cells thru wall)")
+        _deformed(a, d, None, fill=_elem_ep(d), vmax=vmax, title=f"{LBL[kind]}\n(2 T3-size cells through wall)")
     for a in ax:
         a.set_xlim(-0.5, 27)
         a.set_ylim(-0.5, 21)

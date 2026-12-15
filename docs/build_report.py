@@ -148,11 +148,11 @@ def build(out_path: Path):
     parts.append(T.E4_INTRO + t4 + img("e4_tip_history.png", T.E4_FIG) + T.E4_TEXT)
     t5, _ = sec_generic("e5/results.json",
                         [("m", "방법", "s"), ("mesh", "메시(셀)", "s"), ("dof", "자유도", "i"), ("steps", "스텝 수", "i"),
-                         ("L", "최종 길이 (mm)", "f2"), ("le", "길이 감소량 오차", "pct"), ("w", "바닥 반폭 (mm)", "f2"),
-                         ("we", "바닥 확장량 오차", "pct"), ("mde", "평균 절점 변위 오차 (mm)", "f3"), ("ep", "최대 소성변형률", "f2"),
+                         ("L", "최종 길이 (mm)", "f2"), ("le", "길이 감소량 오차", "pct"), ("w", "최대 반폭 (mm)", "f2"),
+                         ("we", "옆 퍼짐량 오차", "pct"), ("mde", "평균 절점 변위 오차 (mm)", "f3"), ("ep", "최대 소성변형률", "f2"),
                          ("t", "시간 (s)", "f1")],
                         lambda r: dict(m=NAME[r["method"]], mesh=r["mesh"], dof=r["dof"], steps=r["steps"], L=r["final_length"],
-                                       le=r["length_err"], w=r["foot_halfwidth"], we=r["foot_err"], mde=r["mean_disp_err"],
+                                       le=r["length_err"], w=r.get("max_halfwidth"), we=r.get("spread_err"), mde=r["mean_disp_err"],
                                        ep=r["ep_max"], t=r["wall_s"]))
     parts.append(T.E5_INTRO + t5 + img("e5_taylor_4x40.png", T.E5_FIG1) + img("e5_taylor_8x81.png", T.E5_FIG2) + T.E5_TEXT)
     t6, _ = sec_generic("e6/results.json",
