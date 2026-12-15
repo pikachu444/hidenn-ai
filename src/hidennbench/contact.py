@@ -73,6 +73,7 @@ class NodeToSegment:
         fn = jnp.where(has, -jnp.asarray(self.stiffness) * gs, 0.0)                     # >= 0
         fvec = fn[:, None] * nrm[k]
         f = jnp.zeros_like(x).at[self.slaves].add(fvec)
-        f = f.at[self.segments[k, 0]].add(-(1 - xis)[:, None] * fvec)
-        f = f.at[self.segments[k, 1]].add(-xis[:, None] * fvec)
+        seg = jnp.asarray(self.segments)
+        f = f.at[seg[k, 0]].add(-(1 - xis)[:, None] * fvec)
+        f = f.at[seg[k, 1]].add(-xis[:, None] * fvec)
         return f, jnp.sum(fvec, 0)

@@ -1,0 +1,84 @@
+<section id="s1">
+<h2>1. 대상 기술의 정체</h2>
+<p>말씀하신 "Hiden-AI"는 <b>HiDeNN-AI</b>(Hierarchical Deep-learning Neural Network)로 판단했습니다. 미국 Northwestern 대학교 Wing Kam Liu 교수 연구실(CAMSIM)과 UT Dallas의 Dong Qian 교수가 2020년 무렵부터 발표해 온 계열 기법이며, 같은 이름의 스타트업 <b>HIDENN-AI LLC</b>가 이 기술을 상업화하고 있습니다. Northwestern CAMSIM 소개 페이지는 회사가 연구실에서 분사했고 Liu 교수와 Qian 교수가 공동 창업했으며 세 건의 가특허에 기반한다고 밝히고 있습니다. 2026년 Northwestern 인턴십 공고에는 제품명이 <b>HIDENN-SIM</b>으로 나오며, "데이터 기반 AI 학습(data-driven AI training)"과 "데이터 없는 AI 솔버(data-free AI solvers)"를 함께 제공하는 설계 플랫폼으로 소개됩니다. "사전 학습이 필요 없다"는 광고는 이 중 뒤쪽, 즉 데이터 없는 솔버를 가리킵니다.</p>
+<p>이 계열은 한 가지 알고리즘이 아니라 아래 표처럼 몇 년에 걸쳐 확장된 기법의 묶음입니다. 이름이 비슷해 혼동하기 쉬우므로, 이 자료에서는 각 기법을 아래 이름으로 구분해 부릅니다.</p>
+<table class="t">
+<tr><th>기법</th><th>대표 문헌</th><th>핵심 아이디어</th><th>논문에서 다룬 문제</th></tr>
+<tr><td>HiDeNN</td><td>Zhang et al., Comput. Mech. 67 (2021); Saha et al., CMAME 373 (2021)</td><td>FE 형상함수를 신경망 블록으로 표현하고, 절점 좌표까지 학습 변수로 둠(r-적응)</td><td>선형 탄성, 응력 집중, 다중 스케일 소재</td></tr>
+<tr><td>HiDeNN-TD</td><td>Zhang et al., CMAME 389 (2022)</td><td>HiDeNN에 텐서 분해(변수 분리)를 결합해 자유도를 축소</td><td>선형 탄성, 대규모 문제의 차수 축소</td></tr>
+<tr><td>C-HiDeNN</td><td>Lu et al., Comput. Mech. 72 (2023); Park et al., Comput. Mech. 72 (2023, GPU)</td><td>요소 보간을 이웃 절점 패치까지 넓힌 "합성곱" 보간. 패치 크기 s, 차수 p, 팽창 a가 조정 변수</td><td>선형 탄성, 열전달, 위상 최적화</td></tr>
+<tr><td>C-HiDeNN-TD</td><td>Lu et al. (2023); Liu et al., COMPLAS 2023 초록</td><td>C-HiDeNN 1D 보간을 텐서 분해의 각 인자로 사용</td><td>격자 구조 위상 최적화, DIC 기반 소성 물성 보정</td></tr>
+<tr><td>INN</td><td>Park et al., arXiv 2404.10296 → Nature Communications (2025)</td><td>보간 이론을 신경망 언어(그래프 메시지 전달)로 재정리. 하나의 구조로 데이터 학습, PDE 풀이, 역해석을 모두 수행</td><td>회귀 벤치마크, 1D 푸아송, 금속 적층(L-PBF) 열해석·공정 보정</td></tr>
+<tr><td>INN-TD</td><td>Guo et al., ICML 2025 (PMLR 267)</td><td>INN과 텐서 분해의 결합을 대규모 고차원 매개변수 PDE에 적용</td><td>고차원 매개변수 PDE</td></tr>
+<tr><td>TAPS</td><td>Guo et al., arXiv 2503.13933 (2025)</td><td>공간·매개변수·시간을 모두 분리한 Galerkin 약형식을 데이터 없이 풀어 "사전(a priori) 대리모델"을 만듦</td><td>이동 열원, 적층 제조 열해석(공간 자유도 34.6억)</td></tr>
+<tr><td>C-HiDeNN 비선형</td><td>Liu Y. et al., Eng. Comput. 42:128 (2026), arXiv 2509.02435</td><td>C-HiDeNN을 총 라그랑지안 대변형·중앙차분 동해석에 적용</td><td>초탄성(Neo-Hookean, Mooney-Rivlin) 대변형 정적·동적 문제</td></tr>
+<tr><td>Ex-HiDeNN</td><td>Batley et al., arXiv 2507.05498 (2025)</td><td>C-HiDeNN-TD 대리모델에 기호 회귀를 붙여 닫힌 형태의 식을 찾음</td><td>피로 수명식, 경도식, 항복면 식 발견</td></tr>
+</table>
+<p class="note">회사 홈페이지의 기술 설명은 매우 짧고 수치가 없어서, 이 자료의 이론 설명은 위 학술 문헌을 근거로 합니다. 학술 문헌 가운데 접촉, 충돌, 소성 동해석, 셸 요소를 다룬 결과는 찾지 못했습니다(소성은 학회 초록 수준의 물성 보정 사례만 확인).</p>
+</section>
+
+<section id="s2">
+<h2>2. "사전 학습이 필요 없다"는 말의 정확한 의미</h2>
+<p>현재 병행 중인 Crashtral·PhysicsNeMo 연구의 모델들은 <b>데이터 기반 대리모델</b>입니다. FE 해석을 수백에서 수만 건 돌려 결과를 모으고, 신경망이 "입력 형상·조건 → 변형 결과"의 대응을 그 데이터에서 배우게 합니다. 학습에 쓰는 손실함수는 "예측값과 FE 결과의 차이"입니다. 그래서 학습 전에 반드시 데이터가 있어야 하고, 이것이 "사전 학습"입니다.</p>
+<p>HiDeNN 계열의 데이터 없는 솔버는 손실함수 자체가 다릅니다. 손실함수로 <b>지배방정식의 약형식</b>, 고체역학에서는 보통 총 퍼텐셜 에너지를 씁니다.</p>
+<div class="eq">\[ \mathcal{L}(\mathbf{u}) \;=\; \Pi(\mathbf{u}) \;=\; \int_\Omega \psi\big(\mathbf{F}(\mathbf{u})\big)\, d\Omega \;-\; \int_{\Gamma_t} \bar{\mathbf{t}}\cdot\mathbf{u}\, d\Gamma \]</div>
+<p>여기서 \(\psi\)는 변형에너지 밀도, \(\mathbf{F}\)는 변형 구배입니다. 신경망의 "가중치"는 절점 변위(와 경우에 따라 절점 좌표)이고, "학습"은 이 에너지를 최소화하는 과정입니다. 에너지를 절점 변위로 미분해 0으로 두면 \(\partial \Pi / \partial \mathbf{u} = \mathbf{f}_{\text{int}}(\mathbf{u}) - \mathbf{f}_{\text{ext}} = \mathbf{0}\), 즉 FEM의 평형방정식이 그대로 나옵니다. 사용자께서 들으신 "수식에 학습 효과를 넣어서 학습한다"는 설명은 바로 이 구조를 가리킵니다.</p>
+<div class="box">
+<b>FEM 개발자 관점의 번역.</b> 데이터 없는 HiDeNN 솔버에서 "학습"은 비선형 방정식 풀이(또는 에너지 최소화)와 같은 일입니다. 경사하강법이나 Adam 같은 최적화기를 쓰면 기계학습처럼 보이지만, 같은 문제를 Newton-Raphson으로 풀어도 답은 같고 대개 훨씬 빠릅니다. 이 연구의 구현에서도 정적 문제는 Newton법, 동적 문제는 중앙차분 양해법으로 풀었고, 차이는 오직 보간(형상함수) 방식에만 두었습니다. 따라서 "사전 학습이 없다"는 말은 사실이지만, 그 대가로 <b>해석 자체는 매번 풀어야 합니다</b>. 학습된 대리모델처럼 "한 번 학습하면 새 조건을 1초 안에 예측"하는 것은 아닙니다. 예외는 5장의 텐서 분해(TD) 방식으로, 매개변수 공간 전체를 한 번에 풀어 두면 이후 조회는 즉시 가능합니다.
+</div>
+<p>정리하면 HiDeNN 계열은 두 가지 쓰임새가 있습니다. (1) <b>더 정확한 요소 기술</b>: 같은 메시에서 FEM보다 정확한 해를 얻는 보간법(HiDeNN, C-HiDeNN). (2) <b>데이터 없는 매개변수 대리모델</b>: 공간과 설계 변수를 함께 미지수로 두고 약형식을 한 번에 풀어, 모든 설계 변수 값에 대한 해를 얻는 방법(INN-TD, TAPS). 두 쓰임새는 성격이 전혀 다르므로 아래에서 따로 설명하고 따로 검증했습니다.</p>
+</section>
+
+<section id="s3">
+<h2>3. HiDeNN: 형상함수를 신경망으로 표현하고 절점 위치까지 최적화</h2>
+<p>1차원 선형 요소의 형상함수 \(N_I(x)\)는 절점 \(x_{I-1}, x_I, x_{I+1}\)에서 각각 0, 1, 0인 삼각형(모자) 함수입니다. 이 함수는 ReLU 활성함수 몇 개의 선형 결합으로 정확히 표현됩니다.</p>
+<div class="eq">\[ N_I(x) = \frac{\mathrm{ReLU}(x - x_{I-1})}{x_I - x_{I-1}} - \Big(\frac{1}{x_I - x_{I-1}} + \frac{1}{x_{I+1}-x_I}\Big)\mathrm{ReLU}(x - x_I) + \frac{\mathrm{ReLU}(x - x_{I+1})}{x_{I+1}-x_I} \]</div>
+<p>여기서 신경망의 편향(bias)은 절점 좌표 \(-x_I\)이고 가중치는 요소 길이의 역수입니다. HiDeNN 논문(Zhang et al., 2021)은 이런 "형상함수 블록"을 절점마다 하나씩 두고, 블록의 출력에 절점 변위를 곱해 더하는 부분 연결 신경망이 FE 근사 \(u^h(x)=\sum_I N_I(x)u_I\)와 정확히 같다는 점을 보였습니다. 2차원 삼각형·사각형 요소도 같은 방식으로 표현됩니다.</p>
+<p>이렇게 표현하면 얻는 것은 "자동 미분"입니다. 절점 변위 \(u_I\)뿐 아니라 절점 좌표 \(x_I\)도 학습 변수로 둘 수 있고, 에너지 \(\Pi(\mathbf{u}, \mathbf{X})\)를 두 변수 모두에 대해 최소화하면 절점이 응력 구배가 큰 곳으로 이동합니다. FEM 용어로는 <b>r-적응(r-adaptivity)</b>이며, 선형 탄성에서는 다음 관계 때문에 에너지를 낮추는 것이 곧 오차를 줄이는 것입니다.</p>
+<div class="eq">\[ \Pi\big(\mathbf{u}^h(\mathbf{X})\big) = \Pi(\mathbf{u}^{\text{exact}}) + \tfrac12 \,\big\|\mathbf{u}^{\text{exact}} - \mathbf{u}^h(\mathbf{X})\big\|_E^2 \]</div>
+<p>이 연구의 구현(<code>hidenn_r.py</code>)은 매 반복마다 현재 메시로 선형 해를 구하고, 포락선 정리에 따라 \(d\Pi^*/d\mathbf{X} = \partial \Pi/\partial \mathbf{X}\big|_{\mathbf{u}\text{ 고정}}\)를 JAX 자동 미분으로 계산해 내부 절점을 Adam으로 이동시켰습니다. 요소가 뒤집히거나 원래 면적의 20% 미만으로 찌그러지는 이동은 거부했습니다.</p>
+</section>
+
+<section id="s4">
+<h2>4. C-HiDeNN: 요소 보간을 이웃 절점까지 넓히는 합성곱 보간</h2>
+<h3>4.1 정의</h3>
+<p>C-HiDeNN은 메시와 절점(자유도 개수)은 FEM과 똑같이 두고, 요소 안의 보간만 바꿉니다. 삼각형 요소 \(e\) 안의 점 \(\mathbf{x}\)에서 변위는 다음과 같습니다(Lu et al., 2023).</p>
+<div class="eq">\[ u^h(\mathbf{x}) = \sum_{i \in e} L_i(\mathbf{x}) \sum_{j \in A_s(i)} W^{i}_{a,j}(\mathbf{x})\, u_j \]</div>
+<ul>
+<li>\(L_i\): 요소 꼭짓점 \(i\)의 일반 선형 형상함수(면적 좌표)입니다.</li>
+<li>\(A_s(i)\): 꼭짓점 \(i\)의 <b>패치</b>, 즉 메시 그래프에서 \(s\)번 이내로 연결된 절점 집합입니다. \(s=1\)이면 바로 이웃한 절점들, \(s=2\)이면 그 이웃의 이웃까지입니다.</li>
+<li>\(W^{i}_{a,j}\): 패치 위에서 만든 <b>방사 기저 점 보간(RPI)</b> 함수입니다. 방사 기저함수(여기서는 지지 반경 \(\rho_i = a\,r_i\)인 3차 스플라인, \(r_i\)는 패치 반경)와 \(p\)차 완전 다항식을 함께 써서 만들며, 다음 모멘트 행렬의 역행렬로 계산합니다.</li>
+</ul>
+<div class="eq">\[ \begin{bmatrix} \mathbf{R}_0 & \mathbf{P}_0 \\ \mathbf{P}_0^{T} & \mathbf{0}\end{bmatrix}\begin{bmatrix}\mathbf{a}\\ \mathbf{b}\end{bmatrix} = \begin{bmatrix}\mathbf{u}_{A}\\ \mathbf{0}\end{bmatrix}, \qquad \mathbf{W}^{i}(\mathbf{x})^{T} = \big[\mathbf{r}(\mathbf{x})^{T}\;\; \mathbf{p}(\mathbf{x})^{T}\big]\, \mathbf{G}^{-1}\begin{bmatrix}\mathbf{I}\\ \mathbf{0}\end{bmatrix} \]</div>
+<p>\(\mathbf{R}_0\)는 패치 절점 사이의 방사 기저함수 값, \(\mathbf{P}_0\)는 패치 절점에서의 단항식 값입니다. "합성곱"이라는 이름은 선형 형상함수 \(L_i\)에 패치 함수 \(W^i\)를 곱해 더하는 구조가 이미지 처리의 합성곱 필터와 비슷하다는 데서 왔습니다. 패치 크기 \(s\), 다항식 차수 \(p\), 팽창 계수 \(a\)가 논문에서 말하는 "신경망 가중치처럼 조정 가능한 추가 변수"입니다.</p>
+<h3>4.2 FEM 개발자가 알아야 할 성질</h3>
+<table class="t">
+<tr><th>성질</th><th>내용</th><th>실무적 의미</th></tr>
+<tr><td>Kronecker delta</td><td>\(N_j(\mathbf{x}_k)=\delta_{jk}\)</td><td>절점 값이 곧 그 점의 변위입니다. 결과 후처리와 절점 하중 처리가 FEM과 같습니다.</td></tr>
+<tr><td>단위 분할과 \(p\)차 재현</td><td>\(\sum_j N_j = 1\), \(p\)차 다항식을 정확히 재현</td><td>강체 운동과 일정 변형률 상태를 표현할 수 있어 수렴의 전제 조건을 만족합니다.</td></tr>
+<tr><td>요소 내부의 고차 연속성</td><td>요소 안에서 선형이 아닌 매끄러운 함수</td><td>같은 메시에서 응력 정확도가 크게 오르는 이유입니다.</td></tr>
+<tr><td>넓은 결합 범위</td><td>한 요소가 패치 합집합의 모든 절점과 결합</td><td>강성행렬의 비영 항이 FEM보다 수 배에서 수십 배 많아집니다(이 연구에서 T3 대비 6~16배).</td></tr>
+<tr><td>비다항식 함수</td><td>가우스 적분이 정확하지 않음</td><td>고차 적분점이 필요하고, 패치 테스트가 기계 정밀도가 아닌 적분 오차 수준(약 \(10^{-5}\))에서 통과합니다.</td></tr>
+<tr><td>경계에서의 비소멸</td><td>내부 절점의 형상함수가 경계 변 위에서 0이 아님</td><td>아래 4.3 참조. 경계조건 처리 방식이 결과를 좌우합니다.</td></tr>
+</table>
+<h3>4.3 검수 과정에서 확인한 경계조건 문제</h3>
+<p>논문들은 Kronecker delta 성질 덕분에 "FEM처럼 절점에 직접 경계조건을 줄 수 있다"고 설명합니다. 절점 값 자체는 그렇게 고정됩니다. 그러나 경계 절점 사이의 변 위에서는 꼭짓점 패치에 포함된 <b>내부 절점의 값도 변위에 기여</b>하므로, 경계 절점만 고정하면 변 전체에서 변위가 규정값이 되지 않고, Galerkin 시험함수도 Dirichlet 경계에서 0이 되지 않습니다. 이 연구에서 선형 변위장 패치 테스트를 해 보니 절점 고정 방식은 메시를 세분해도 1차로만 줄어드는 오차를 남겼습니다. 그래서 meshfree 계열에서 표준적으로 쓰는 <b>Nitsche 법</b>(경계에서 변위 구속을 약형식으로 넣고 안정화 항을 더하는 방법)을 추가했고, 이 경우 패치 테스트를 적분 오차 수준으로 통과했습니다. 6장의 Kirsch 판 결과에서 보듯 이 차이는 응력 집중 계수에서 최대 13%의 오차로 나타납니다. 공개 논문에는 이 처리 방법이 명확히 기술되어 있지 않아, 사용 시 반드시 확인해야 할 사항입니다.</p>
+</section>
+
+<section id="s5">
+<h2>5. INN과 텐서 분해(TD, TAPS): 데이터 없이 매개변수 대리모델을 만드는 방법</h2>
+<h3>5.1 변수 분리 표현</h3>
+<p>설계 변수 \(\boldsymbol\theta=(\theta_1,\theta_2,\dots)\)가 바뀔 때마다 해석을 다시 하는 대신, 변위를 공간과 설계 변수의 함수로 놓고 다음과 같이 1차원 함수들의 곱의 합으로 표현합니다(CP 분해).</p>
+<div class="eq">\[ u_c(x, y, \theta_1, \theta_2) \;\approx\; \sum_{m=1}^{M} X^{c}_m(x)\, Y^{c}_m(y)\, T^{c}_{1,m}(\theta_1)\, T^{c}_{2,m}(\theta_2) \]</div>
+<p>각 1차원 함수는 1차원 격자 위의 보간(INN 논문의 표현으로는 그래프 위 메시지 전달)이며, 학습 변수는 각 1차원 격자의 절점 값입니다. 자유도 수는 \(M \times \sum_d n_d\)로 차원 수에 선형으로 늘어납니다. 같은 해상도의 전체 텐서곱(\(\prod_d n_d\))과 비교하면, 차원이 늘수록 차이가 기하급수적으로 커집니다. 이것이 TAPS 논문이 "제타(\(10^{21}\)) 규모 등가 자유도"를 말하는 근거입니다.</p>
+<h3>5.2 손실함수: 매개변수 공간까지 적분한 약형식</h3>
+<div class="eq">\[ \mathcal{L} = \frac{1}{|\Theta|}\int_{\Theta} \Big[ \tfrac12\int_\Omega \boldsymbol\varepsilon : \mathbf{C}(\boldsymbol\theta) : \boldsymbol\varepsilon \, d\Omega - \int_{\Gamma_t} \bar{\mathbf{t}}(\boldsymbol\theta)\cdot \mathbf{u}\, d\Gamma \Big] d\boldsymbol\theta \]</div>
+<p>재료 상수나 하중이 변수 분리 가능하면(또는 몇 개의 분리 항의 합이면) 이 적분은 1차원 적분들의 곱으로 쪼개져 매우 싸게 계산됩니다. 이 손실에는 해석 결과 데이터가 전혀 들어가지 않습니다. 최소화가 끝나면 임의의 \(\boldsymbol\theta\)에 대한 변위는 1차원 함수 몇 개를 그 점에서 평가해 곱하고 더하는 것으로 끝납니다. FEM 연구자에게는 Chinesta 등의 <b>PGD(Proper Generalized Decomposition)</b>와 같은 계열로 이해하시면 정확합니다. TAPS는 여기에 C-HiDeNN 1차원 보간과 부분공간 반복법을 결합하고 GPU에서 대규모로 구현한 것입니다.</p>
+<h3>5.3 이 방식의 전제와 약점</h3>
+<ul>
+<li><b>텐서곱 형상</b>: 공간을 \(x, y, z\)로 분리하려면 정규 격자(직육면체 형상)가 필요합니다. INN 논문도 텐서 분해는 정규 격자에서만 적용된다고 명시합니다. 차체처럼 복잡한 형상은 사상(mapping)이나 영역 분할이 따로 필요합니다.</li>
+<li><b>분리 랭크</b>: 해가 낮은 랭크로 근사되어야 효율이 납니다. 하중 위치가 움직이거나, 소성 영역·접촉 영역이 설계 변수에 따라 이동하면 필요한 모드 수가 급격히 늘어납니다.</li>
+<li><b>비선형과 이력</b>: 소성처럼 이력에 의존하는 문제는 에너지 최소화 한 번으로 표현되지 않고, 시간 축까지 분리하면 이력 변수의 처리가 어렵습니다. 공개 문헌의 TD 결과는 선형 또는 약한 비선형(온도 의존 물성) 열전달 문제입니다.</li>
+<li><b>최적화의 비볼록성</b>: CP 분해는 곱의 형태라서 손실이 볼록하지 않습니다. 이 연구에서도 무작위 초기값에서 한꺼번에 최적화하면 나쁜 국소해에 빠졌고, 모드를 2개씩 추가하며 교대 최소제곱(ALS)과 감쇠 Newton을 함께 써야 안정적으로 수렴했습니다.</li>
+</ul>
+</section>

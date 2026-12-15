@@ -8,7 +8,7 @@ Wilkins-Guinan / Simo Taylor-bar benchmark: large plastic strain (> 100 %),
 contact with a wall, wave propagation - the ingredients of crash analysis.
 Units: mm, s, t, N, MPa.
 
-Reference: T6 on 16 x 162 cells. Coarse models on 4 x 40 and 8 x 81 cells.
+Reference: T6 on 12 x 121 cells. Coarse models on 4 x 40 and 8 x 81 cells.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def metrics(it, r):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    ref_it = make("FEM-T6", 32, 324)
+    ref_it = make("FEM-T6", 24, 243)
     dref, rr = run(ref_it)
     mref = metrics(ref_it, rr)
     print("ref", rr.dt, rr.n_steps, rr.wall_time, mref, flush=True)

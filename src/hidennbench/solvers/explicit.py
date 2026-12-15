@@ -102,7 +102,6 @@ class ExplicitSolver:
         dt = cfl * self.dt_crit if dt is None else dt
         n_steps = int(np.ceil(t_end / dt))
         per = max(n_steps // n_frames, 1)
-        n_frames = n_steps // per
         fns = self._internal()
         m = jnp.asarray(self.mass)
         X = jnp.asarray(self.X)
@@ -154,7 +153,7 @@ class ExplicitSolver:
             f = f - damping * m[:, None] * v
             return f, tuple(new_hist), jnp.stack(reac) if reac else jnp.zeros((0, 2)), e_int
 
-        def step(state, _):
+        def step(state, dt):
             u, v, t, hist, _r = state
             f, hist_n, reac, e_int = forces(u, v, t, hist)
             v = (v + dt * f / m[:, None]) * free
@@ -162,15 +161,38 @@ class ExplicitSolver:
             return (u, v, t + dt, hist_n, _r), (reac, e_int)
 
         @jax.jit
-        def frame(state):
-            state, (reac, e_int) = jax.lax.scan(step, state, None, length=per)
+        def frame(state, dt_k):
+            state, (reac, e_int) = jax.lax.scan(step, state, jnp.full(per, dt_k))
             return state, reac[-1], e_int[-1]
+
+        # the stable step shrinks as elements are crushed (h smaller, as in
+        # LS-DYNA/OpenRadioss): rescale the initial eigenvalue-based step by the
+        # smallest current element altitude, checked once per output frame
+        elems = [(p.disc.mesh.elems + o) for p, o in zip(self.parts, self.offsets[:-1])]
+        elems = np.concatenate(elems)
+
+        def min_alt(x):
+            p0, p1, p2 = x[elems[:, 0]], x[elems[:, 1]], x[elems[:, 2]]
+            A2 = np.abs((p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p2[:, 0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1]))
+            Lmax = np.max(np.stack([np.linalg.norm(p1 - p0, axis=1), np.linalg.norm(p2 - p1, axis=1),
+                                    np.linalg.norm(p0 - p2, axis=1)]), axis=0)
+            return float(np.min(A2 / Lmax))
+
+        h0 = min_alt(self.X)
 
         state = init_state()
         t0 = time.perf_counter()
         U, EP, EN, R, T = [np.zeros((self.n, 2))], [], [], [], [0.0]
-        for k in range(n_frames):
-            state, reac, e_int = frame(state)
+        dts = []
+        t_cur, k = 0.0, 0
+        while t_cur < t_end - 1e-15 * t_end and k < 50 * n_frames:
+            ratio = min(1.0, min_alt(self.X + np.asarray(state[0])) / h0)
+            dt_k = dt * max(ratio, 1e-3)
+            dt_k = min(dt_k, (t_end - t_cur) / per) if t_end - t_cur < dt_k * per else dt_k
+            dts.append(dt_k)
+            state, reac, e_int = frame(state, dt_k)
+            t_cur = float(state[2])
+            k += 1
             u, v = np.asarray(state[0]), np.asarray(state[1])
             U.append(u)
             T.append(float(state[2]))
@@ -179,5 +201,5 @@ class ExplicitSolver:
             R.append(np.asarray(reac))
             EP.append([np.asarray(h[2]) if len(h) else None for h in state[3]])
         wall = time.perf_counter() - t0
-        return ExplicitResult(np.array(T), np.array(U), EP, np.array(EN), np.array(R), dt,
-                              n_frames * per, wall, list(self.offsets))
+        return ExplicitResult(np.array(T), np.array(U), EP, np.array(EN), np.array(R), float(min(dts)),
+                              len(dts) * per, wall, list(self.offsets))
