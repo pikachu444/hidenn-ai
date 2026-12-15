@@ -46,8 +46,19 @@ class Q1Cantilever:
             Ks.append(K)
         return np.array(Ks)
 
+    def solve_segments(self, th: np.ndarray, q: float) -> np.ndarray:
+        """E = E0 * th[d] in the d-th of D equal x-segments, uniform top pressure q."""
+        D = len(th)
+        ecx = np.array([0.5 * (self.xs[i] + self.xs[i + 1]) for j in range(len(self.ys) - 1)
+                        for i in range(len(self.xs) - 1)])
+        seg = np.minimum((ecx / (self.xs[-1] / D)).astype(int), D - 1)
+        return self._solve(self.E0 * np.asarray(th)[seg], lambda x: np.full_like(x, q))
+
     def solve(self, th1: float, th2: float, P: float, width: float) -> np.ndarray:
         E = self.E0 * np.where(self.ecy > self.H / 2, th1, 1.0)
+        return self._solve(E, lambda x: -P * np.exp(-0.5 * ((x - th2) / width) ** 2) / (width * np.sqrt(2 * np.pi)))
+
+    def _solve(self, E: np.ndarray, qfun) -> np.ndarray:
         dofs = (2 * self.elems[:, :, None] + np.arange(2)).reshape(-1, 8)
         rows = np.repeat(dofs, 8, 1).ravel()
         cols = np.tile(dofs, (1, 8)).ravel()
@@ -60,7 +71,7 @@ class Q1Cantilever:
         for i in range(nx):
             a, b = self.xs[i], self.xs[i + 1]
             x = 0.5 * (a + b) + 0.5 * (b - a) * g
-            q = -P * np.exp(-0.5 * ((x - th2) / width) ** 2) / (width * np.sqrt(2 * np.pi))
+            q = qfun(x)
             t = (x - a) / (b - a)
             f[2 * top[i] + 1] += np.sum(q * (1 - t) * w) * 0.5 * (b - a)
             f[2 * top[i + 1] + 1] += np.sum(q * t * w) * 0.5 * (b - a)
