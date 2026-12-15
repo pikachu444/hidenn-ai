@@ -98,7 +98,8 @@ class ExplicitSolver:
                 fns.append(("j2", upd, int(o0), int(o1), d))
         return fns
 
-    def run(self, t_end: float, n_frames: int = 50, cfl: float = 0.8, dt: float | None = None) -> ExplicitResult:
+    def run(self, t_end: float, n_frames: int = 50, cfl: float = 0.8, dt: float | None = None,
+            verbose: bool = False) -> ExplicitResult:
         dt = cfl * self.dt_crit if dt is None else dt
         n_steps = int(np.ceil(t_end / dt))
         per = max(n_steps // n_frames, 1)
@@ -185,14 +186,19 @@ class ExplicitSolver:
         U, EP, EN, R, T = [np.zeros((self.n, 2))], [], [], [], [0.0]
         dts = []
         t_cur, k = 0.0, 0
-        while t_cur < t_end - 1e-15 * t_end and k < 50 * n_frames:
+        ratio_floor = 1.0
+        while t_end - t_cur > 1e-3 * dt * max(ratio_floor, 1e-3) and k < 50 * n_frames:
             ratio = min(1.0, min_alt(self.X + np.asarray(state[0])) / h0)
+            ratio_floor = min(ratio_floor, ratio)
             dt_k = dt * max(ratio, 1e-3)
-            dt_k = min(dt_k, (t_end - t_cur) / per) if t_end - t_cur < dt_k * per else dt_k
+            if t_end - t_cur < dt_k * per:          # last frame: land exactly on t_end
+                dt_k = (t_end - t_cur) / per
             dts.append(dt_k)
             state, reac, e_int = frame(state, dt_k)
             t_cur = float(state[2])
             k += 1
+            if verbose and k % 20 == 0:
+                print(f"  frame {k}: t = {t_cur:.4g} / {t_end:.4g}, dt = {dt_k:.3g}", flush=True)
             u, v = np.asarray(state[0]), np.asarray(state[1])
             U.append(u)
             T.append(float(state[2]))
@@ -201,5 +207,5 @@ class ExplicitSolver:
             R.append(np.asarray(reac))
             EP.append([np.asarray(h[2]) if len(h) else None for h in state[3]])
         wall = time.perf_counter() - t0
-        return ExplicitResult(np.array(T), np.array(U), EP, np.array(EN), np.array(R), float(min(dts)),
+        return ExplicitResult(np.array(T), np.array(U), EP, np.array(EN), np.array(R), float(dts[0]),
                               len(dts) * per, wall, list(self.offsets))

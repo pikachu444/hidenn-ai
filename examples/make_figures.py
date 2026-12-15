@@ -236,7 +236,7 @@ def e7():
         for kind in ("FEM-T3", "FEM-T6", "CH_1_2_2.5"):
             d = np.load(R / f"e7/{kind}_nr{nr}.npz")
             a.plot(d["disp"], d["force"] / 1e3, color=COL[kind], label=LBL[kind])
-        a.set(xlabel="plate displacement (mm)", ylabel="crush force per unit depth (kN/mm)",
+        a.set(xlabel="crush distance, full ring (mm)", ylabel="crush force per unit depth (kN/mm)",
               title=f"Force-displacement, {nr} cells through the wall")
         a.legend(fontsize=7)
     fig.tight_layout()

@@ -63,7 +63,7 @@ def build(kind, h):
 
 def run(kind, h, n_frames=60):
     s, ib, ip = build(kind, h)
-    r = s.run(T_END, n_frames)
+    r = s.run(T_END, n_frames, verbose=True)
     o = r.offsets
     pd = ib.at_points(np.array([[1e-9, -BT / 2]]))
     mid = np.array([pd.interpolate(u[o[0]:o[1]])[0, 1] for u in r.u])

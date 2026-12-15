@@ -48,7 +48,7 @@ def run(it, n_frames=40):
     # all nodes in the lower 40 % may touch the wall after mushrooming
     cand = it.nodes_where(lambda x: x[:, 1] < 0.4 * L)
     s.contacts = [RigidWall((0.0, 0.0), (0.0, 1.0), cand, stiffness=s.penalty(cand, 0.1))]
-    r = s.run(T_END, n_frames)
+    r = s.run(T_END, n_frames, verbose=True)
     return d, r
 
 
