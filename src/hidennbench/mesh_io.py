@@ -37,6 +37,10 @@ def _from_meshio(m, dim: int | None = None) -> Mesh:
     remap[used] = np.arange(len(used))
     nodes = m.points[used, :dim]
     mesh = Mesh(nodes, remap[elems])
+    for key in ("gmsh:physical", "gmsh:geometrical"):
+        if key in m.cell_data_dict and _VOL[dim] in m.cell_data_dict[key]:
+            mesh.elem_tags = np.asarray(m.cell_data_dict[key][_VOL[dim]], dtype=np.int64)
+            break
     # boundary facets of the volume mesh, keyed by sorted node tuple -> oriented row
     bf = mesh.boundary_facets()
     lut = {tuple(sorted(r)): r for r in bf}

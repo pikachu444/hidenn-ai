@@ -51,6 +51,8 @@ class Mesh:
         if np.any(flip):
             self.elems[flip] = self.elems[flip][:, [0, 2, 1] + list(range(3, self.dim + 1))]
         self._tree = None
+        if not hasattr(self, "elem_tags"):
+            self.elem_tags = np.zeros(self.n_elems, dtype=np.int64)   # region id per element
 
     @property
     def dim(self) -> int:

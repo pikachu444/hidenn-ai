@@ -122,8 +122,39 @@ class Discretization:
         K.eliminate_zeros()
         return K
 
-    def linear_stiffness(self) -> sp.csr_matrix:
-        return self.tangent(np.zeros((self.interp.n_nodes, self.dim)))
+    def linear_stiffness(self, E=None, nu=None) -> sp.csr_matrix:
+        """Small-strain stiffness. With per-element arrays ``E`` and ``nu`` the
+        isotropic elasticity tensor varies by element (multi-material models,
+        3D or plane strain); otherwise the discretization's material is used."""
+        if E is None:
+            return self.tangent(np.zeros((self.interp.n_nodes, self.dim)))
+        return self._assemble_from_D(self.elastic_D(E, nu).reshape(-1, self.dim ** 2, self.dim ** 2))
+
+    def elastic_D(self, E, nu) -> np.ndarray:
+        """Per-quadrature-point isotropic tensor C_ijkl (q, d, d, d, d) from per-element E, nu."""
+        d = self.dim
+        E = np.repeat(np.asarray(E, float), self.nqe)
+        nu = np.repeat(np.asarray(nu, float), self.nqe)
+        lam = E * nu / ((1 + nu) * (1 - 2 * nu))
+        mu = E / (2 * (1 + nu))
+        I = np.eye(d)
+        C = (lam[:, None, None, None, None] * np.einsum("ij,kl->ijkl", I, I)[None]
+             + mu[:, None, None, None, None] * (np.einsum("ik,jl->ijkl", I, I) + np.einsum("il,jk->ijkl", I, I))[None])
+        return C
+
+    def eigenstrain_load(self, eps0: np.ndarray, E=None, nu=None) -> np.ndarray:
+        """Nodal forces f_s = sum_q w (C : eps0) . grad N_s for an eigenstrain
+        (e.g. thermal: eps0 = alpha dT I) given per element (ne, d, d)."""
+        d = self.dim
+        if E is None:
+            C = np.asarray(self._d2psi(jnp.tile(jnp.eye(d), (len(self.qd.w), 1, 1))))
+        else:
+            C = self.elastic_D(E, nu)
+        e0 = np.repeat(np.asarray(eps0), self.nqe, axis=0)
+        sig0 = np.einsum("qijkl,qkl->qij", C, e0)
+        f = np.zeros((self.interp.n_nodes, d))
+        np.add.at(f, self.qd.idx, np.einsum("qij,qsj->qsi", sig0, self.qd.dN) * (self.qd.w * self.t)[:, None, None])
+        return f
 
     # ------------------------------------------------------------------ loads
     def traction_load(self, edges: np.ndarray, traction_fn, n_gauss: int = 4) -> np.ndarray:
