@@ -44,9 +44,9 @@ def build(kind: str, n: int):
     return CHiDeNN(m, s=int(s), p=int(p), a=float(a))
 
 
-def run(kind: str, n: int, bc_mode: str) -> dict:
+def run(kind: str, n: int, bc_mode: str, interp=None) -> dict:
     t0 = time.perf_counter()
-    it = build(kind, n)
+    it = build(kind, n) if interp is None else interp
     m = it.mesh
     mat = LinearElastic(E, NU, "strain")
     disc = Discretization(it, mat, quad_degree=6)
