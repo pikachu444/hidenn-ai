@@ -106,13 +106,14 @@ class CHiDeNN(Interpolant):
         self.radius = d.max(axis=1)          # patch radius per node
         self.rho = self.a * self.radius      # kernel support per node
 
-    def _unisolvent(self, nbrs: np.ndarray, i: int) -> bool:
-        k = _n_poly(self.p)
+    def _unisolvent(self, nbrs: np.ndarray, i: int, p: int | None = None) -> bool:
+        p = self.p if p is None else p
+        k = _n_poly(p)
         if nbrs.size < k + 1:
             return False
         y = self.mesh.nodes[nbrs] - self.mesh.nodes[i]
         y = y / np.abs(y).max()
-        Pm, _, _ = _poly(y[:, 0], y[:, 1], self.p)
+        Pm, _, _ = _poly(y[:, 0], y[:, 1], p)
         sv = np.linalg.svd(Pm, compute_uv=False)
         return sv[-1] > 1e-8 * sv[0]
 
@@ -122,19 +123,26 @@ class CHiDeNN(Interpolant):
         k = _n_poly(self.p)
         self.A = np.zeros((m.n_nodes, P + k, P))
         self.cond = np.zeros(m.n_nodes)
+        # nodes whose patch cannot carry order p even after widening (e.g. a
+        # beam only two elements thick) fall back to the highest order it can
+        self.p_node = np.full(m.n_nodes, self.p)
         for i in range(m.n_nodes):
             n = int(self.pmask[i].sum())
-            y = m.nodes[self.patch[i, :n]]
+            nb = self.patch[i, :n]
+            while self.p_node[i] > 1 and not self._unisolvent(nb, i, int(self.p_node[i])):
+                self.p_node[i] -= 1
+            k = _n_poly(int(self.p_node[i]))
+            y = m.nodes[nb]
             c, rho = m.nodes[i], self.rho[i]
             dist = np.linalg.norm(y[:, None, :] - y[None, :, :], axis=-1)
             R, _ = _cubic_spline(dist / rho)
-            Pm, _, _ = _poly((y[:, 0] - c[0]) / rho, (y[:, 1] - c[1]) / rho, self.p)
+            Pm, _, _ = _poly((y[:, 0] - c[0]) / rho, (y[:, 1] - c[1]) / rho, int(self.p_node[i]))
             G = np.zeros((n + k, n + k))
             G[:n, :n], G[:n, n:], G[n:, :n] = R, Pm, Pm.T
             self.cond[i] = np.linalg.cond(G)
             Ginv = np.linalg.inv(G)
             self.A[i, :n, :n] = Ginv[:n, :n]
-            self.A[i, P:, :n] = Ginv[n:, :n]
+            self.A[i, P:P + k, :n] = Ginv[n:, :n]
 
     def _build_element_unions(self) -> None:
         m = self.mesh
