@@ -1,4 +1,4 @@
-"""Two-dimensional meshes used by every discretization in this package.
+"""Simplex meshes (2D triangles, 3D tetrahedra) shared by every discretization.
 
 All discretizations (linear FEM, HiDeNN with movable nodes, C-HiDeNN) share the
 same node set and the same triangulation. C-HiDeNN only changes how the field
@@ -10,25 +10,31 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from math import factorial
+
 import numpy as np
 import scipy.sparse as sp
+from scipy.spatial import cKDTree
+
+from .simplex import barycentric, edges_of, facets_of, signed_volumes
 
 
 @dataclass
 class Mesh:
-    """Triangular mesh in 2D.
+    """Simplex mesh in 2D (triangles) or 3D (tetrahedra).
 
     Attributes
     ----------
     nodes:
-        (n_nodes, 2) nodal coordinates.
+        (n_nodes, d) nodal coordinates, d = 2 or 3.
     elems:
-        (n_elems, 3) node indices, counter-clockwise.
+        (n_elems, d + 1) node indices, positively oriented.
     node_sets:
         Named node index arrays (boundary groups etc.).
     edge_sets:
-        Named boundary edges, (n_edges, 2) node index pairs oriented so that the
-        domain lies on the left (outward normal = rotate tangent clockwise).
+        Named boundary facets (edges in 2D, triangles in 3D), each row oriented
+        so that the normal given by :func:`facet_normals` points outward.
+        ``facet_sets`` is the same dictionary under a dimension-neutral name.
     """
 
     nodes: np.ndarray
@@ -39,10 +45,20 @@ class Mesh:
     def __post_init__(self) -> None:
         self.nodes = np.asarray(self.nodes, dtype=float)
         self.elems = np.asarray(self.elems, dtype=np.int64)
-        area = self.signed_areas()
-        flip = area < 0
+        assert self.elems.shape[1] == self.dim + 1, "elements must be simplices"
+        vol = self.signed_volumes()
+        flip = vol < 0
         if np.any(flip):
-            self.elems[flip] = self.elems[flip][:, [0, 2, 1]]
+            self.elems[flip] = self.elems[flip][:, [0, 2, 1] + list(range(3, self.dim + 1))]
+        self._tree = None
+
+    @property
+    def dim(self) -> int:
+        return self.nodes.shape[1]
+
+    @property
+    def facet_sets(self) -> dict[str, np.ndarray]:
+        return self.edge_sets
 
     @property
     def n_nodes(self) -> int:
@@ -52,63 +68,105 @@ class Mesh:
     def n_elems(self) -> int:
         return self.elems.shape[0]
 
+    def signed_volumes(self, nodes: np.ndarray | None = None) -> np.ndarray:
+        return signed_volumes(self.nodes if nodes is None else nodes, self.elems)
+
     def signed_areas(self, nodes: np.ndarray | None = None) -> np.ndarray:
-        x = self.nodes if nodes is None else nodes
-        p0, p1, p2 = (x[self.elems[:, k]] for k in range(3))
-        return 0.5 * ((p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1])
-                      - (p2[:, 0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1]))
+        """2D name kept for the existing examples (= signed_volumes)."""
+        return self.signed_volumes(nodes)
 
     def char_length(self) -> float:
-        """Mean element size h = sqrt(2 * mean triangle area)."""
-        return float(np.sqrt(2.0 * np.mean(np.abs(self.signed_areas()))))
+        """Mean element size h = (d! * mean simplex measure)^(1/d)."""
+        d = self.dim
+        return float((factorial(d) * np.mean(np.abs(self.signed_volumes()))) ** (1.0 / d))
+
+    def node_size(self) -> np.ndarray:
+        """Mean length of the edges incident to each node (local element size)."""
+        e = self.elems
+        pairs = np.array(edges_of(self.dim))
+        a, b = e[:, pairs[:, 0]].ravel(), e[:, pairs[:, 1]].ravel()
+        L = np.linalg.norm(self.nodes[a] - self.nodes[b], axis=1)
+        s = np.zeros(self.n_nodes)
+        c = np.zeros(self.n_nodes)
+        np.add.at(s, a, L)
+        np.add.at(s, b, L)
+        np.add.at(c, a, 1)
+        np.add.at(c, b, 1)
+        return s / np.maximum(c, 1)
 
     def adjacency(self) -> sp.csr_matrix:
         """Node-to-node adjacency through element edges (no self loops)."""
         e = self.elems
-        rows = np.concatenate([e[:, 0], e[:, 1], e[:, 2], e[:, 1], e[:, 2], e[:, 0]])
-        cols = np.concatenate([e[:, 1], e[:, 2], e[:, 0], e[:, 0], e[:, 1], e[:, 2]])
-        a = sp.csr_matrix((np.ones(rows.size), (rows, cols)), shape=(self.n_nodes,) * 2)
-        a.data[:] = 1.0
-        return a
+        pairs = np.array(edges_of(self.dim))
+        a, b = e[:, pairs[:, 0]].ravel(), e[:, pairs[:, 1]].ravel()
+        rows, cols = np.concatenate([a, b]), np.concatenate([b, a])
+        adj = sp.csr_matrix((np.ones(rows.size), (rows, cols)), shape=(self.n_nodes,) * 2)
+        adj.data[:] = 1.0
+        return adj
+
+    def _all_facets(self) -> np.ndarray:
+        loc = facets_of(self.dim)
+        return np.concatenate([self.elems[:, list(f)] for f in loc])
+
+    def boundary_facets(self) -> np.ndarray:
+        """All boundary facets, oriented with outward normals."""
+        f = self._all_facets()
+        key = np.sort(f, axis=1)
+        _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+        return f[cnt[inv.ravel()] == 1]
 
     def boundary_edges(self) -> np.ndarray:
-        """All boundary edges, oriented counter-clockwise around the domain."""
-        e = self.elems
-        edges = np.concatenate([e[:, [0, 1]], e[:, [1, 2]], e[:, [2, 0]]])
-        key = np.sort(edges, axis=1)
-        _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
-        return edges[cnt[inv.ravel()] == 1]
+        return self.boundary_facets()
+
+    def facets_on(self, mask_fn) -> np.ndarray:
+        """Boundary facets whose nodes all satisfy ``mask_fn(x)``."""
+        bf = self.boundary_facets()
+        ok = mask_fn(self.nodes)
+        return bf[np.all(ok[bf], axis=1)]
 
     def edges_on(self, mask_fn) -> np.ndarray:
-        """Boundary edges whose two end nodes both satisfy ``mask_fn(xy)``."""
-        be = self.boundary_edges()
-        ok = mask_fn(self.nodes)
-        return be[ok[be[:, 0]] & ok[be[:, 1]]]
+        return self.facets_on(mask_fn)
 
-    def find_element(self, pts: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def element_of_facets(self, facets: np.ndarray) -> np.ndarray:
+        """The (unique) element that owns each boundary facet."""
+        loc = facets_of(self.dim)
+        lookup: dict[tuple, int] = {}
+        for f in loc:
+            keys = np.sort(self.elems[:, list(f)], axis=1)
+            for k, row in enumerate(map(tuple, keys)):
+                lookup[row] = k
+        return np.array([lookup[tuple(sorted(r))] for r in facets], dtype=np.int64)
+
+    def find_element(self, pts: np.ndarray, k_near: int = 24) -> tuple[np.ndarray, np.ndarray]:
         """Containing element and barycentric coordinates for each point.
 
-        Brute force over elements in chunks; meshes here have at most ~2e4
-        triangles, which is fast enough for post-processing.
+        Candidates are the elements with the nearest centroids (KD-tree); a
+        point outside every candidate falls back to a full search. Points
+        outside the mesh get the element with the least negative coordinate.
         """
-        pts = np.atleast_2d(pts)
-        x = self.nodes
-        p0, p1, p2 = (x[self.elems[:, k]] for k in range(3))
-        det = (p1[:, 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p2[:, 0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1])
-        out_e = np.full(len(pts), -1, dtype=np.int64)
-        out_b = np.zeros((len(pts), 3))
-        best = np.full(len(pts), -np.inf)
-        for s in range(0, len(pts), 512):
-            q = pts[s:s + 512, None, :]
-            l1 = ((q[..., 0] - p0[:, 0]) * (p2[:, 1] - p0[:, 1]) - (p2[:, 0] - p0[:, 0]) * (q[..., 1] - p0[:, 1])) / det
-            l2 = ((p1[:, 0] - p0[:, 0]) * (q[..., 1] - p0[:, 1]) - (q[..., 0] - p0[:, 0]) * (p1[:, 1] - p0[:, 1])) / det
-            l0 = 1.0 - l1 - l2
-            mn = np.minimum(np.minimum(l0, l1), l2)
-            k = np.argmax(mn, axis=1)
-            r = np.arange(len(k))
-            out_e[s:s + 512] = k
-            out_b[s:s + 512] = np.stack([l0[r, k], l1[r, k], l2[r, k]], axis=1)
-            best[s:s + 512] = mn[r, k]
+        pts = np.atleast_2d(np.asarray(pts, dtype=float))
+        x, e = self.nodes, self.elems
+        if self._tree is None:
+            self._tree = cKDTree(x[e].mean(axis=1))
+        k = min(k_near, self.n_elems)
+        _, cand = self._tree.query(pts, k=k)
+        cand = cand.reshape(len(pts), k)
+        xv = x[e[cand]]                                         # (n,k,d+1,d)
+        lam = barycentric(xv.reshape(-1, self.dim + 1, self.dim),
+                          np.repeat(pts, k, axis=0)).reshape(len(pts), k, -1)
+        mn = lam.min(axis=2)
+        j = np.argmax(mn, axis=1)
+        r = np.arange(len(pts))
+        out_e, out_b, best = cand[r, j], lam[r, j], mn[r, j]
+        bad = np.where(best < -1e-9)[0]
+        for s in range(0, len(bad), 256):
+            q = bad[s:s + 256]
+            allx = x[e]
+            lam_all = np.stack([barycentric(allx, np.repeat(pts[i:i + 1], self.n_elems, 0)) for i in q])
+            mn_all = lam_all.min(axis=2)
+            jj = np.argmax(mn_all, axis=1)
+            out_e[q] = jj
+            out_b[q] = lam_all[np.arange(len(q)), jj]
         return out_e, out_b
 
 

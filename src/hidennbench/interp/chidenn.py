@@ -25,8 +25,19 @@ Consequences that matter for a FEM developer:
   the extra accuracy on a coarse mesh comes from.
 
 Hyper-parameters (the ones the papers call "trainable or tunable"):
-``s`` patch size (hops), ``p`` polynomial order, ``a`` dilation, i.e. the
-kernel support relative to the patch radius.
+``s`` patch size (hops), ``p`` polynomial order, ``a`` dilation.
+
+Kernel support (``support``):
+
+* ``"element"`` (default, as in the authors' code ``pyinn``,
+  ``Interpolator.NonlinearInterpolator``): rho = a * d_c with d_c the element
+  size; pyinn uses a = 20 (``alpha_dil``) with s = 2, p = 2 and the cubic
+  spline kernel. On a graded mesh d_c is taken per node as the mean length of
+  the edges at the node.
+* ``"patch"``: rho = a * (distance to the farthest patch node). Used in the
+  first round of this study (a = 2.5); kept to reproduce those results.
+
+Works on triangles (2D) and tetrahedra (3D).
 """
 
 from __future__ import annotations
@@ -34,23 +45,13 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 
+from ..simplex import bary_gradients, monomials
 from .base import Interpolant, PointData
 
 
-def _n_poly(p: int) -> int:
-    return (p + 1) * (p + 2) // 2
-
-
-def _poly(xi: np.ndarray, eta: np.ndarray, p: int):
-    """Monomials up to total order p and their derivatives w.r.t. (xi, eta)."""
-    terms, dxi, deta = [], [], []
-    for total in range(p + 1):
-        for j in range(total + 1):
-            i = total - j
-            terms.append(xi ** i * eta ** j)
-            dxi.append(i * xi ** max(i - 1, 0) * eta ** j if i > 0 else np.zeros_like(xi))
-            deta.append(j * xi ** i * eta ** max(j - 1, 0) if j > 0 else np.zeros_like(xi))
-    return np.stack(terms, -1), np.stack(dxi, -1), np.stack(deta, -1)
+def _n_poly(p: int, d: int = 2) -> int:
+    from math import comb
+    return comb(p + d, d)
 
 
 def _cubic_spline(q: np.ndarray):
@@ -66,10 +67,11 @@ def _cubic_spline(q: np.ndarray):
 class CHiDeNN(Interpolant):
     name = "C-HiDeNN"
 
-    def __init__(self, mesh, s: int = 1, p: int = 2, a: float = 1.5):
+    def __init__(self, mesh, s: int = 2, p: int = 2, a: float = 20.0, support: str = "element"):
         super().__init__(mesh)
-        self.s, self.p, self.a = s, p, a
-        self.name = f"C-HiDeNN(s={s},p={p},a={a:g})"
+        assert support in ("element", "patch")
+        self.s, self.p, self.a, self.support = s, p, a, support
+        self.name = f"C-HiDeNN(s={s},p={p},a={a:g}{'' if support == 'element' else ',patch'})"
         self._build_patches()
         self._build_moment_inverses()
         self._build_element_unions()
@@ -78,7 +80,6 @@ class CHiDeNN(Interpolant):
     def _build_patches(self) -> None:
         m = self.mesh
         adj = m.adjacency() + sp.identity(m.n_nodes, format="csr")
-        need = _n_poly(self.p) + 1
         reach = [sp.identity(m.n_nodes, format="csr")]
         for _ in range(self.s + 3):
             reach.append((reach[-1] @ adj).tocsr())
@@ -104,23 +105,28 @@ class CHiDeNN(Interpolant):
         d = np.linalg.norm(m.nodes[self.patch] - m.nodes[:, None, :], axis=-1)
         d[~self.pmask] = 0.0
         self.radius = d.max(axis=1)          # patch radius per node
-        self.rho = self.a * self.radius      # kernel support per node
+        if self.support == "patch":
+            self.rho = self.a * self.radius
+        else:
+            self.rho = self.a * m.node_size()
+        # the kernel must reach every patch node, otherwise R loses rank
+        self.rho = np.maximum(self.rho, 1.05 * self.radius)
 
     def _unisolvent(self, nbrs: np.ndarray, i: int, p: int | None = None) -> bool:
         p = self.p if p is None else p
-        k = _n_poly(p)
+        k = _n_poly(p, self.mesh.dim)
         if nbrs.size < k + 1:
             return False
         y = self.mesh.nodes[nbrs] - self.mesh.nodes[i]
         y = y / np.abs(y).max()
-        Pm, _, _ = _poly(y[:, 0], y[:, 1], p)
+        Pm, _ = monomials(y, p)
         sv = np.linalg.svd(Pm, compute_uv=False)
         return sv[-1] > 1e-8 * sv[0]
 
     def _build_moment_inverses(self) -> None:
         """A_i = first P columns of G_i^{-1}, G_i = [[R, P], [P^T, 0]]."""
         m, P = self.mesh, self.pmax
-        k = _n_poly(self.p)
+        k = _n_poly(self.p, m.dim)
         self.A = np.zeros((m.n_nodes, P + k, P))
         self.cond = np.zeros(m.n_nodes)
         # nodes whose patch cannot carry order p even after widening (e.g. a
@@ -131,12 +137,13 @@ class CHiDeNN(Interpolant):
             nb = self.patch[i, :n]
             while self.p_node[i] > 1 and not self._unisolvent(nb, i, int(self.p_node[i])):
                 self.p_node[i] -= 1
-            k = _n_poly(int(self.p_node[i]))
+            k = _n_poly(int(self.p_node[i]), m.dim)
             y = m.nodes[nb]
             c, rho = m.nodes[i], self.rho[i]
             dist = np.linalg.norm(y[:, None, :] - y[None, :, :], axis=-1)
             R, _ = _cubic_spline(dist / rho)
-            Pm, _, _ = _poly((y[:, 0] - c[0]) / rho, (y[:, 1] - c[1]) / rho, int(self.p_node[i]))
+            # polynomial in coordinates scaled by the patch radius (conditioning)
+            Pm, _ = monomials((y - c) / self.radius[i], int(self.p_node[i]))
             G = np.zeros((n + k, n + k))
             G[:n, :n], G[:n, n:], G[n:, :n] = R, Pm, Pm.T
             self.cond[i] = np.linalg.cond(G)
@@ -154,7 +161,7 @@ class CHiDeNN(Interpolant):
         self.union = np.zeros((m.n_elems, self.smax), dtype=np.int64)
         self.umask = np.zeros((m.n_elems, self.smax), dtype=bool)
         # pos[e, k, j]: slot in union of element e for patch slot j of vertex k
-        self.pos = np.zeros((m.n_elems, 3, self.pmax), dtype=np.int64)
+        self.pos = np.zeros((m.n_elems, m.dim + 1, self.pmax), dtype=np.int64)
         for ei, (e, u) in enumerate(zip(m.elems, unions)):
             self.union[ei, :len(u)] = u
             self.umask[ei, :len(u)] = True
@@ -164,46 +171,38 @@ class CHiDeNN(Interpolant):
 
     # ------------------------------------------------------------------
     def _rpi(self, node: np.ndarray, x: np.ndarray):
-        """W^i(x) and grad for vertex ``node`` (n,) at points x (n,2)."""
-        P = self.pmax
-        y = self.mesh.nodes[self.patch[node]]                # (n,P,2)
+        """W^i(x) and grad for vertex ``node`` (n,) at points x (n,d)."""
+        y = self.mesh.nodes[self.patch[node]]                # (n,P,d)
         mask = self.pmask[node]
         rho = self.rho[node][:, None]
-        diff = x[:, None, :] - y                             # (n,P,2)
+        diff = x[:, None, :] - y                             # (n,P,d)
         dist = np.linalg.norm(diff, axis=-1)
         phi, dphi = _cubic_spline(dist / rho)
         phi = np.where(mask, phi, 0.0)
         safe = np.where(dist > 1e-14, dist, 1.0)
         dr = np.where(mask[..., None] & (dist[..., None] > 1e-14),
-                      (dphi / rho / safe)[..., None] * diff, 0.0)   # (n,P,2)
+                      (dphi / rho / safe)[..., None] * diff, 0.0)   # (n,P,d)
         c = self.mesh.nodes[node]
-        xi = (x[:, 0] - c[:, 0]) / rho[:, 0]
-        eta = (x[:, 1] - c[:, 1]) / rho[:, 0]
-        pp, pxi, peta = _poly(xi, eta, self.p)
+        hr = self.radius[node][:, None]
+        pp, pg = monomials((x - c) / hr, self.p)            # (n,k), (n,k,d)
         A = self.A[node]                                     # (n,P+k,P)
         W = np.einsum("nr,nrj->nj", np.concatenate([phi, pp], 1), A)
-        gx = np.concatenate([dr[..., 0], pxi / rho], 1)
-        gy = np.concatenate([dr[..., 1], peta / rho], 1)
-        dW = np.stack([np.einsum("nr,nrj->nj", gx, A), np.einsum("nr,nrj->nj", gy, A)], -1)
+        dW = np.stack([np.einsum("nr,nrj->nj", np.concatenate([dr[..., k], pg[..., k] / hr], 1), A)
+                       for k in range(x.shape[1])], -1)
         return W, dW
 
     def evaluate(self, elem: np.ndarray, bary: np.ndarray) -> PointData:
         m = self.mesh
+        d = m.dim
         conn = m.elems[elem]
         xv = m.nodes[conn]
         x = np.einsum("pk,pkd->pd", bary, xv)
-        # gradients of the linear FE functions L_k
-        x0, x1, x2 = xv[:, 0], xv[:, 1], xv[:, 2]
-        det = (x1[:, 0] - x0[:, 0]) * (x2[:, 1] - x0[:, 1]) - (x2[:, 0] - x0[:, 0]) * (x1[:, 1] - x0[:, 1])
-        dL = np.empty((len(elem), 3, 2))
-        dL[:, 0] = np.column_stack([(x1[:, 1] - x2[:, 1]), (x2[:, 0] - x1[:, 0])]) / det[:, None]
-        dL[:, 1] = np.column_stack([(x2[:, 1] - x0[:, 1]), (x0[:, 0] - x2[:, 0])]) / det[:, None]
-        dL[:, 2] = np.column_stack([(x0[:, 1] - x1[:, 1]), (x1[:, 0] - x0[:, 0])]) / det[:, None]
+        dL = bary_gradients(xv)                              # linear FE functions L_k
         n = len(elem)
         N = np.zeros((n, self.smax))
-        dN = np.zeros((n, self.smax, 2))
+        dN = np.zeros((n, self.smax, d))
         rows = np.arange(n)[:, None]
-        for k in range(3):
+        for k in range(d + 1):
             W, dW = self._rpi(conn[:, k], x)
             slots = self.pos[elem, k]                        # (n,P)
             L = bary[:, k][:, None]

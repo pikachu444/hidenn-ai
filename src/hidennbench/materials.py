@@ -1,7 +1,8 @@
-"""Constitutive models (plane strain unless stated), written per material point.
+"""Constitutive models, written per material point, for 2D and 3D.
 
-Hyperelastic models expose a strain-energy density ``psi(F)`` with F the 2x2
-in-plane deformation gradient; stresses and tangents come from automatic
+Hyperelastic models expose a strain-energy density ``psi(F)``. F is 3x3 in 3D;
+a 2x2 F means the in-plane block of a plane-strain state (F33 = 1), or plane
+stress for :class:`LinearElastic` with ``plane="stress"``; stresses and tangents come from automatic
 differentiation, which is exactly how the HiDeNN papers obtain them.
 The J2 model is a return-mapping model with history variables.
 """
@@ -32,9 +33,10 @@ class LinearElastic:
 
     def psi(self, F):
         lam, mu = lame(self.E, self.nu)
-        if self.plane == "stress":
+        d = F.shape[0]
+        if d == 2 and self.plane == "stress":
             lam = 2 * lam * mu / (lam + 2 * mu)
-        eps = 0.5 * (F + F.T) - jnp.eye(2)
+        eps = 0.5 * (F + F.T) - jnp.eye(d)
         return 0.5 * lam * jnp.trace(eps) ** 2 + mu * jnp.sum(eps * eps)
 
     def wave_speed(self) -> float:
@@ -44,7 +46,7 @@ class LinearElastic:
 
 @dataclass(frozen=True)
 class NeoHookean:
-    """Compressible neo-Hookean, plane strain (F33 = 1)."""
+    """Compressible neo-Hookean (3D, or plane strain with F33 = 1 for 2x2 F)."""
 
     E: float
     nu: float
@@ -54,7 +56,7 @@ class NeoHookean:
     def psi(self, F):
         lam, mu = lame(self.E, self.nu)
         J = jnp.linalg.det(F)
-        I1 = jnp.sum(F * F) + 1.0
+        I1 = jnp.sum(F * F) + (1.0 if F.shape[0] == 2 else 0.0)
         lnJ = jnp.log(J)
         return 0.5 * mu * (I1 - 3.0) - mu * lnJ + 0.5 * lam * lnJ ** 2
 
@@ -92,11 +94,12 @@ class J2Plasticity:
         return be, jnp.zeros(n)
 
     def update(self, F2, F2_old, be_old, ep_old):
-        """One step for one point. Returns P (2x2), be_new, ep_new."""
+        """One step for one point. Returns P (d x d), be_new, ep_new, tau."""
+        d = F2.shape[0]
         lam, mu = lame(self.E, self.nu)
         K = lam + 2 * mu / 3
-        F = jnp.eye(3).at[:2, :2].set(F2)
-        Fo = jnp.eye(3).at[:2, :2].set(F2_old)
+        F = jnp.eye(3).at[:d, :d].set(F2)
+        Fo = jnp.eye(3).at[:d, :d].set(F2_old)
         f = F @ jnp.linalg.inv(Fo)                       # relative deformation gradient
         be_tr = f @ be_old @ f.T
         be_tr = 0.5 * (be_tr + be_tr.T)
@@ -115,4 +118,4 @@ class J2Plasticity:
         tau = (n * tau_p) @ n.T
         be_new = (n * jnp.exp(2 * eps_new)) @ n.T
         P = tau @ jnp.linalg.inv(F).T
-        return P[:2, :2], be_new, ep_old + dgam, tau
+        return P[:d, :d], be_new, ep_old + dgam, tau

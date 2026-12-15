@@ -41,7 +41,7 @@ def build(kind: str, n: int):
     if kind == "FEM-T3":
         return LinearFEM(m)
     _, s, p, a = kind.split("_")
-    return CHiDeNN(m, s=int(s), p=int(p), a=float(a))
+    return CHiDeNN(m, s=int(s), p=int(p), a=float(a), support="patch")
 
 
 def run(kind: str, n: int, bc_mode: str, interp=None) -> dict:

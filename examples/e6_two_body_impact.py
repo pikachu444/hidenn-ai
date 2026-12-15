@@ -35,7 +35,7 @@ def interp(kind, m):
     if kind == "FEM-T3":
         return LinearFEM(m)
     _, s, p, a = kind.split("_")
-    return CHiDeNN(m, int(s), int(p), float(a))
+    return CHiDeNN(m, int(s), int(p), float(a), support="patch")
 
 
 def build(kind, h):

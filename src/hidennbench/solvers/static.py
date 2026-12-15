@@ -49,13 +49,13 @@ def solve_linear(disc: Discretization, bc: Dirichlet, f_ext: np.ndarray,
         KN, fN = disc.nitsche(edges, comp, g_fn)
         K = K + KN
         f_ext = f_ext + fN
-    fixed, vals = bc.dofs_values()
+    fixed, vals = bc.dofs_values(dim=disc.dim)
     free = _partition(disc.n_dof, fixed)
     u = np.zeros(disc.n_dof)
     u[fixed] = vals
     rhs = f_ext.ravel()[free] - K[free][:, fixed] @ vals
     u[free] = spla.spsolve(K[free][:, free].tocsc(), rhs)
-    return StaticResult(u.reshape(-1, 2), time.perf_counter() - t0)
+    return StaticResult(u.reshape(-1, disc.dim), time.perf_counter() - t0)
 
 
 def solve_newton(disc: Discretization, bc: Dirichlet, f_ext: np.ndarray, n_steps: int = 10,
@@ -64,15 +64,16 @@ def solve_newton(disc: Discretization, bc: Dirichlet, f_ext: np.ndarray, n_steps
     """Incremental Newton: loads and prescribed displacements scaled by k/n_steps."""
     t0 = time.perf_counter()
     nn = disc.interp.n_nodes
-    u = np.zeros((nn, 2)) if u0 is None else u0.copy()
-    fixed, vals = bc.dofs_values()
+    d = disc.dim
+    u = np.zeros((nn, d)) if u0 is None else u0.copy()
+    fixed, vals = bc.dofs_values(dim=d)
     free = _partition(disc.n_dof, fixed)
     hist, it_total, ok = [], 0, True
     for k in range(1, n_steps + 1):
         lam = k / n_steps
         uf = u.ravel()
         uf[fixed] = vals * lam
-        u = uf.reshape(nn, 2)
+        u = uf.reshape(nn, d)
         fe = f_ext.ravel() * lam
         r0 = None
         for it in range(max_iter):
@@ -88,11 +89,11 @@ def solve_newton(disc: Discretization, bc: Dirichlet, f_ext: np.ndarray, n_steps
             for _ in range(20):
                 trial = u.ravel().copy()
                 trial[free] += alpha * du
-                F = np.asarray(disc.deformation_gradient(trial.reshape(nn, 2)))
-                if np.all(np.linalg.det(F) > 0) and np.isfinite(disc.energy(trial.reshape(nn, 2))):
+                F = np.asarray(disc.deformation_gradient(trial.reshape(nn, d)))
+                if np.all(np.linalg.det(F) > 0) and np.isfinite(disc.energy(trial.reshape(nn, d))):
                     break
                 alpha *= 0.5
-            u = trial.reshape(nn, 2)
+            u = trial.reshape(nn, d)
             it_total += 1
         else:
             ok = False

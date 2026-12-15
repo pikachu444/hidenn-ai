@@ -40,7 +40,7 @@ def test_fem_patch_exact(make):
 @pytest.mark.parametrize("s,p,a", [(1, 1, 1.5), (1, 2, 2.5), (2, 3, 2.5)])
 def test_chidenn_patch_with_nitsche(s, p, a):
     m = _perturbed_mesh()
-    it = CHiDeNN(m, s=s, p=p, a=a)
+    it = CHiDeNN(m, s=s, p=p, a=a, support="patch")
     disc = Discretization(it, LinearElastic(1000.0, 0.3), quad_degree=6)
     be = m.boundary_edges()
     nit = [(be, 0, lambda x: exact(x)[:, 0]), (be, 1, lambda x: exact(x)[:, 1])]
@@ -56,7 +56,7 @@ def test_chidenn_patch_with_nitsche(s, p, a):
 def test_chidenn_nodal_bc_is_not_consistent():
     """Documented finding: fixing boundary nodes only leaves an O(h) error."""
     m = _perturbed_mesh()
-    it = CHiDeNN(m, s=1, p=2, a=2.5)
+    it = CHiDeNN(m, s=1, p=2, a=2.5, support="patch")
     disc = Discretization(it, LinearElastic(1000.0, 0.3), quad_degree=6)
     u = solve_linear(disc, _nodal_bc(it), np.zeros_like(m.nodes)).u
     assert np.max(np.abs(u - exact(m.nodes))) / 3e-3 > 1e-5
@@ -64,7 +64,7 @@ def test_chidenn_nodal_bc_is_not_consistent():
 
 def test_partition_of_unity_and_kronecker():
     m = _perturbed_mesh(3)
-    it = CHiDeNN(m, s=2, p=2, a=2.0)
+    it = CHiDeNN(m, s=2, p=2, a=2.0, support="patch")
     pd = it.quadrature(6)
     assert np.allclose(pd.N.sum(1), 1.0, atol=1e-10)
     assert np.allclose(pd.dN.sum(1), 0.0, atol=1e-8)
