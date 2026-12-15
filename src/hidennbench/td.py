@@ -166,6 +166,152 @@ class ParametricCantileverTD:
         self.params = params
         return hist
 
+    def fit_als(self, n_sweeps: int = 100, tol: float = 1e-9, ridge: float = 1e-10):
+        """Alternating least squares: the loss is quadratic in each 1D factor
+        when the others are frozen, so each block update is one exact Newton
+        step (a small linear solve). This is the 'subspace iteration' used in
+        TAPS and is far more robust than plain gradient descent for CP forms.
+        """
+        blocks = [(c, d) for c in ("ux", "uy") for d in range(4)]
+        loss = self.loss
+
+        def block_loss(b, params, c, d):
+            p = {k: list(v) for k, v in params.items()}
+            p[c][d] = b
+            return loss(p)
+
+        g_fn = jax.jit(jax.grad(block_loss), static_argnums=(2, 3))
+        h_fn = jax.jit(jax.hessian(block_loss), static_argnums=(2, 3))
+        params = {k: list(v) for k, v in self.params.items()}
+        hist, prev = [], None
+        for sweep in range(n_sweeps):
+            for c, d in blocks:
+                b = params[c][d]
+                g = np.asarray(g_fn(b, params, c, d)).ravel()
+                H = np.asarray(h_fn(b, params, c, d)).reshape(g.size, g.size)
+                H = H + ridge * (np.trace(H) / g.size + 1e-30) * np.eye(g.size)
+                step = np.linalg.lstsq(H, g, rcond=1e-12)[0]
+                params[c][d] = b - jnp.asarray(step.reshape(b.shape))
+                # balance the CP scaling: normalise spatial/param factors, keep norm in T2
+            v = float(loss(params))
+            hist.append((sweep, v))
+            if prev is not None and abs(prev - v) < tol * abs(v):
+                break
+            prev = v
+        self.params = params
+        return hist
+
+    def _flat(self):
+        leaves = [self.params[c][d] for c in ("ux", "uy") for d in range(4)]
+        shapes = [l.shape for l in leaves]
+        return jnp.concatenate([l.ravel() for l in leaves]), shapes
+
+    def _unflat(self, z, shapes):
+        out, k, i = {"ux": [], "uy": []}, 0, 0
+        for c in ("ux", "uy"):
+            for d in range(4):
+                n = int(np.prod(shapes[i]))
+                out[c].append(z[k:k + n].reshape(shapes[i]))
+                k += n
+                i += 1
+        return out
+
+    def fit_newton(self, n_iter: int = 200, tol: float = 1e-11, mu0: float = 1e-3):
+        """Damped (Levenberg-Marquardt style) Newton on all factors at once.
+
+        The full Hessian is affordable here (a few thousand unknowns). Damping
+        handles the non-convexity of the CP product; steps that do not lower
+        the energy are rejected and the damping is increased.
+        """
+        z, shapes = self._flat()
+        f = jax.jit(lambda z: self.loss(self._unflat(z, shapes)))
+        g_fn = jax.jit(jax.grad(f))
+        h_fn = jax.jit(jax.hessian(f))
+        v = float(f(z))
+        mu, hist = mu0, [(0, v)]
+        for k in range(1, n_iter + 1):
+            g = np.asarray(g_fn(z))
+            H = np.asarray(h_fn(z))
+            scale = np.mean(np.abs(np.diag(H))) + 1e-30
+            while True:
+                try:
+                    step = np.linalg.solve(H + mu * scale * np.eye(len(g)), -g)
+                except np.linalg.LinAlgError:
+                    mu *= 10
+                    continue
+                vn = float(f(z + step))
+                if vn < v:
+                    mu = max(mu / 3, 1e-12)
+                    break
+                mu *= 10
+                if mu > 1e12:
+                    break
+            if mu > 1e12:
+                break
+            z = z + step
+            dv, v = v - vn, vn
+            hist.append((k, v))
+            if dv < tol * abs(v):
+                break
+        self.params = self._unflat(z, shapes)
+        return hist
+
+    def _als_rows(self, rows: np.ndarray, n_sweeps: int = 8, ridge: float = 1e-10):
+        """ALS updating only the given mode rows (other modes frozen).
+
+        Each block update solves the exact quadratic sub-problem, so starting
+        from random factors it moves away from the zero saddle point of the
+        CP product, unlike gradient or Newton steps started near zero.
+        """
+        loss = self.loss
+
+        def block_loss(b, params, c, d):
+            p = {k: list(v) for k, v in params.items()}
+            p[c][d] = p[c][d].at[rows].set(b)
+            return loss(p)
+
+        g_fn = jax.jit(jax.grad(block_loss), static_argnums=(2, 3))
+        h_fn = jax.jit(jax.hessian(block_loss), static_argnums=(2, 3))
+        params = {k: list(v) for k, v in self.params.items()}
+        for _ in range(n_sweeps):
+            for c in ("ux", "uy"):
+                for d in range(4):
+                    b = params[c][d][rows]
+                    g = np.asarray(g_fn(b, params, c, d)).ravel()
+                    H = np.asarray(h_fn(b, params, c, d)).reshape(g.size, g.size)
+                    H = H + ridge * (abs(np.trace(H)) / g.size + 1e-30) * np.eye(g.size)
+                    step = np.linalg.lstsq(H, g, rcond=1e-12)[0]
+                    params[c][d] = params[c][d].at[rows].set(b - jnp.asarray(step.reshape(b.shape)))
+        self.params = params
+
+    def fit_greedy(self, n_modes: int, add: int = 2, newton_iter: int = 60, seed: int = 1, log=None):
+        """Progressive enrichment (as in PGD / TAPS).
+
+        New modes start from random spatial factors and parameter factors near
+        one, are first fitted alone by ALS against the current residual, and
+        then all modes are refined together by damped Newton.
+        """
+        rng = np.random.default_rng(seed)
+        self.params = {c: [jnp.zeros((0, g.n)) for g in self.g] for c in ("ux", "uy")}
+        self.M = 0
+        hist = []
+        while self.M < n_modes:
+            k = min(add, n_modes - self.M)
+            for c in self.params:
+                new = []
+                for d, (v, g) in enumerate(zip(self.params[c], self.g)):
+                    init = rng.standard_normal((k, g.n)) * (0.1 if d < 2 else 0.01) + (0 if d < 2 else 1.0)
+                    new.append(jnp.concatenate([v, jnp.asarray(init)]))
+                self.params[c] = new
+            rows = np.arange(self.M, self.M + k)
+            self.M += k
+            self._als_rows(rows)
+            h = self.fit_newton(newton_iter)
+            hist.append((self.M, h[-1][1], len(h)))
+            if log:
+                log(self.M, h[-1][1], len(h))
+        return hist
+
     def predict(self, th1: float, th2: float, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
         """Displacements on the tensor grid xs x ys -> (len(ys), len(xs), 2)."""
         gx, gy, g1, g2 = self.g

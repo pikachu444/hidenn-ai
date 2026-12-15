@@ -193,3 +193,28 @@ def quarter_plate_with_hole(a: float, b: float, n_r: int, n_t: int, grading: flo
         "hole": m.edges_on(lambda x: np.abs(np.hypot(x[:, 0], x[:, 1]) - a) < 1e-9 * a),
     }
     return m
+
+
+def annulus(r_in: float, r_out: float, n_r: int, n_t: int, theta0: float = 0.0, theta1: float = 2 * np.pi) -> Mesh:
+    """Ring (or ring sector) mesh, n_r cells through the thickness."""
+    full = np.isclose(theta1 - theta0, 2 * np.pi)
+    nt_nodes = n_t if full else n_t + 1
+    th = theta0 + (theta1 - theta0) * np.arange(nt_nodes) / n_t
+    rr = np.linspace(r_in, r_out, n_r + 1)
+    nodes = np.array([[r * np.cos(t), r * np.sin(t)] for r in rr for t in th])
+    tris = []
+    for j in range(n_r):
+        for i in range(n_t):
+            i2 = (i + 1) % nt_nodes if full else i + 1
+            a, b = j * nt_nodes + i, j * nt_nodes + i2
+            c, d = (j + 1) * nt_nodes + i2, (j + 1) * nt_nodes + i
+            if (i + j) % 2:
+                tris += [[a, b, d], [b, c, d]]
+            else:
+                tris += [[a, b, c], [a, c, d]]
+    m = Mesh(nodes, np.array(tris))
+    r = np.hypot(nodes[:, 0], nodes[:, 1])
+    m.node_sets = {"inner": np.where(np.isclose(r, r_in))[0], "outer": np.where(np.isclose(r, r_out))[0]}
+    m.edge_sets = {"outer": m.edges_on(lambda x: np.isclose(np.hypot(x[:, 0], x[:, 1]), r_out)),
+                   "inner": m.edges_on(lambda x: np.isclose(np.hypot(x[:, 0], x[:, 1]), r_in))}
+    return m
