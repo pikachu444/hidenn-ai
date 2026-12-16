@@ -66,6 +66,34 @@ class NeoHookean:
 
 
 @dataclass(frozen=True)
+class NeoHookeanUncoupled:
+    """Neo-Hookean in the uncoupled form of CalculiX/Abaqus *HYPERELASTIC, NEO HOOKE:
+    W = C10 (J^(-2/3) I1 - 3) + (J - 1)^2 / D1, with C10 = mu/2 and D1 = 2/K
+    (3D, or plane strain with F33 = 1 for a 2x2 F). Used where CalculiX is the
+    reference so that every method solves the same constitutive model."""
+
+    E: float
+    nu: float
+    rho: float = 1.0
+    hyperelastic = True
+
+    def constants(self):
+        mu = self.E / (2 * (1 + self.nu))
+        K = self.E / (3 * (1 - 2 * self.nu))
+        return mu / 2, 2 / K
+
+    def psi(self, F):
+        C10, D1 = self.constants()
+        J = jnp.linalg.det(F)
+        I1 = jnp.sum(F * F) + (1.0 if F.shape[0] == 2 else 0.0)
+        return C10 * (J ** (-2.0 / 3.0) * I1 - 3.0) + (J - 1.0) ** 2 / D1
+
+    def wave_speed(self) -> float:
+        lam, mu = lame(self.E, self.nu)
+        return float(((lam + 2 * mu) / self.rho) ** 0.5)
+
+
+@dataclass(frozen=True)
 class J2Plasticity:
     """Finite-strain J2 plasticity with linear isotropic hardening.
 

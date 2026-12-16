@@ -37,7 +37,8 @@ def tet_faces_of(elems: np.ndarray, elem_ids: np.ndarray, facets: np.ndarray) ->
 
 
 def write_inp(path, nodes, elems, etype, E, nu, fixed: dict, loads: np.ndarray | None = None,
-              materials: list | None = None, dT: float | None = None, dloads: list | None = None):
+              materials: list | None = None, dT: float | None = None, dloads: list | None = None,
+              material_cards: list[str] | None = None, nlgeom: bool = False, increments: int = 1):
     """fixed: {component: node indices (0-based)}; loads: (n_nodes, 3).
 
     materials: optional list of (name, element indices, E, nu, alpha) for
@@ -57,7 +58,8 @@ def write_inp(path, nodes, elems, etype, E, nu, fixed: dict, loads: np.ndarray |
         ids = np.asarray(ids) + 1
         L.append(f"*ELSET, ELSET=E{name}")
         L += [", ".join(map(str, ids[i:i + 16])) for i in range(0, len(ids), 16)]
-        L += [f"*MATERIAL, NAME={name}", "*ELASTIC", f"{Em:.12e}, {num:.12e}"]
+        L.append(f"*MATERIAL, NAME={name}")
+        L += material_cards if material_cards else ["*ELASTIC", f"{Em:.12e}, {num:.12e}"]
         if alpha:
             L += ["*EXPANSION", f"{alpha:.12e}"]
         L.append(f"*SOLID SECTION, ELSET=E{name}, MATERIAL={name}")
@@ -67,7 +69,11 @@ def write_inp(path, nodes, elems, etype, E, nu, fixed: dict, loads: np.ndarray |
         L.append(f"*NSET, NSET=FIX{c}")
         ids = np.asarray(ids) + 1
         L += [", ".join(map(str, ids[i:i + 16])) for i in range(0, len(ids), 16)]
-    L += ["*STEP", "*STATIC", "*BOUNDARY"]
+    if nlgeom:
+        dt = 1.0 / increments
+        L += [f"*STEP, NLGEOM, INC={20 * increments}", "*STATIC, DIRECT", f"{dt:.12e}, 1.0", "*BOUNDARY"]
+    else:
+        L += ["*STEP", "*STATIC", "*BOUNDARY"]
     L += [f"FIX{c}, {c + 1}, {c + 1}, 0." for c in fixed]
     if dT is not None:
         L += ["*TEMPERATURE", f"NALL, {dT:.12e}"]
@@ -103,10 +109,12 @@ def read_dat_displacements(path, n_nodes) -> np.ndarray:
     return u
 
 
-def solve(workdir, nodes, elems, etype, E, nu, fixed, loads, nt: int = 2, materials=None, dT=None, dloads=None):
+def solve(workdir, nodes, elems, etype, E, nu, fixed, loads, nt: int = 2, materials=None, dT=None, dloads=None,
+          material_cards=None, nlgeom=False, increments=1):
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
-    write_inp(workdir / "job.inp", nodes, elems, etype, E, nu, fixed, loads, materials, dT, dloads)
+    write_inp(workdir / "job.inp", nodes, elems, etype, E, nu, fixed, loads, materials, dT, dloads,
+              material_cards, nlgeom, increments)
     ccx = shutil.which("ccx")
     t0 = time.perf_counter()
     subprocess.run([ccx, "-i", "job"], cwd=workdir, check=True, stdout=open(workdir / "ccx.log", "w"),
