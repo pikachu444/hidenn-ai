@@ -1,0 +1,79 @@
+{
+ "reference": "OpenCourant latest-20261011, 1-layer hex plane strain, 0.0625 mm cells, automatic surface-to-surface contact",
+ "ref": {
+  "mid_max": -4.611800193786621,
+  "v_proj_end": -6.589044094085693,
+  "wall_s": 1412.4908104820001,
+  "ep_max_beam": 0.9342920184135437
+ },
+ "rows": [
+  {
+   "example": "E6",
+   "method": "FEM-HEX8",
+   "solver": "OpenCourant (1-layer hex, ELFORM 2)",
+   "h": 0.5,
+   "dof": 500,
+   "wall_s": 6.302921952000133,
+   "mid_hist_relL2": 0.005443606514497472,
+   "mid_max": -4.5794901847839355,
+   "mid_max_err": 0.007005942985415459,
+   "v_proj_end": 68.8193359375,
+   "v_proj_end_ref": -6.589044094085693,
+   "beam_mean_disp_err": 0.040610980744213585,
+   "proj_mean_disp_err": 0.03602917276536274,
+   "beam_rel_L2": 0.014618082877221567,
+   "ep_max_beam": 0.23056599497795105
+  },
+  {
+   "example": "E6",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "h": 0.5,
+   "dof": 500,
+   "wall_s": 36.08477403899997,
+   "mid_hist_relL2": 0.02691294543080447,
+   "mid_max": -4.6554330926020056,
+   "mid_max_err": 0.009461142500095759,
+   "v_proj_end": 1173.3086483320976,
+   "v_proj_end_ref": -6.589044094085693,
+   "beam_mean_disp_err": 0.08424427877352038,
+   "proj_mean_disp_err": 0.08621040609761538,
+   "beam_rel_L2": 0.03235047480069624,
+   "ep_max_beam": 0.22517705648319963
+  },
+  {
+   "example": "E6",
+   "method": "FEM-HEX8",
+   "solver": "OpenCourant (1-layer hex, ELFORM 2)",
+   "h": 0.25,
+   "dof": 1764,
+   "wall_s": 17.14145898599986,
+   "mid_hist_relL2": 0.009646777723200859,
+   "mid_max": -4.568359851837158,
+   "mid_max_err": 0.009419389069080353,
+   "v_proj_end": 291.6236267089844,
+   "v_proj_end_ref": -6.589044094085693,
+   "beam_mean_disp_err": 0.011734401773347938,
+   "proj_mean_disp_err": 0.023510285428193934,
+   "beam_rel_L2": 0.005215525467579694,
+   "ep_max_beam": 0.409153014421463
+  },
+  {
+   "example": "E6",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "h": 0.25,
+   "dof": 1764,
+   "wall_s": 299.33532731300056,
+   "mid_hist_relL2": 0.020563015032852985,
+   "mid_max": -4.655775135618871,
+   "mid_max_err": 0.00953530942027723,
+   "v_proj_end": -392.2973416194934,
+   "v_proj_end_ref": -6.589044094085693,
+   "beam_mean_disp_err": 0.03604073231890823,
+   "proj_mean_disp_err": 0.03994729630699253,
+   "beam_rel_L2": 0.01405151013888447,
+   "ep_max_beam": 0.2892401693145557
+  }
+ ]
+}

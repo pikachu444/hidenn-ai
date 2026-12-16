@@ -101,7 +101,8 @@ def hex_volumes(nodes: np.ndarray, hex8: np.ndarray) -> np.ndarray:
     return v
 
 
-def quad_footprint(build, h: float, region_of: Callable[[np.ndarray], int]) -> Footprint:
+def quad_footprint(build, h: float, region_of: Callable[[np.ndarray], int],
+                   optimize: tuple = ("UntangleMeshGeometry",)) -> Footprint:
     """All-quad footprint mesh with gmsh.
 
     ``build(gmsh)`` creates OCC surfaces in the z = 0 plane whose shared
@@ -125,6 +126,8 @@ def quad_footprint(build, h: float, region_of: Callable[[np.ndarray], int]) -> F
         gmsh.option.setNumber("Mesh.RecombinationAlgorithm", 1)  # Blossom
         gmsh.option.setNumber("Mesh.SubdivisionAlgorithm", 1)    # all quads
         gmsh.model.mesh.generate(2)
+        for method in optimize:
+            gmsh.model.mesh.optimize(method, niter=5)
         tags, xyz, _ = gmsh.model.mesh.getNodes()
         idx = -np.ones(int(tags.max()) + 1, np.int64)
         idx[tags.astype(np.int64)] = np.arange(len(tags))

@@ -66,16 +66,86 @@ class Housing:
                                        "Mesh.MeshSizeFromCurvature": 12})
         return self.mesh
 
+    def tet_mesh(self, h: float, order: int = 1):
+        """Free tetrahedral mesh (gmsh) of the nominal housing with the press-disc
+        outlines imprinted on the bottom face. Returns (nodes, elems) with gmsh
+        node order converted to CalculiX order (identical for TET4/TET10 except
+        mid-edge nodes reordered and checked)."""
+        import tempfile
+        from pathlib import Path
+
+        import gmsh
+        import meshio
+        s = self
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            occ = gmsh.model.occ
+            floor = occ.addBox(0, 0, 0, s.W, s.H, s.t0)
+            outer = occ.addBox(0, 0, 0, s.W, s.H, s.hw)
+            inner = occ.addBox(s.tw, s.tw, 0, s.W - 2 * s.tw, s.H - 2 * s.tw, s.hw)
+            wall, _ = occ.cut([(3, outer)], [(3, inner)])
+            ribs = [occ.addBox(x - s.rib_t / 2, s.tw, s.t0, s.rib_t, s.H - 2 * s.tw, s.hr0) for x in s.rib_x]
+            bosses = [occ.addCylinder(x, y, s.t0, 0, 0, s.boss_h, s.boss_r) for x, y in s.boss_xy]
+            body, _ = occ.fuse([(3, floor)], wall + [(3, r) for r in ribs] + [(3, b) for b in bosses])
+            holes = [occ.addCylinder(x, y, -1, 0, 0, s.boss_h + s.t0 + 2, s.hole_r) for x, y in s.boss_xy]
+            cam = occ.addBox(s.cam_x[0], s.cam_y[0], -1, s.cam_x[1] - s.cam_x[0], s.cam_y[1] - s.cam_y[0], s.t0 + 2)
+            body, _ = occ.cut(body, [(3, hh) for hh in holes] + [(3, cam)])
+            discs = [(2, occ.addDisk(cx, cy, 0, r, r)) for (cx, cy), r in s.load_discs()]
+            occ.fragment(body, discs)
+            occ.synchronize()
+            gmsh.option.setNumber("Mesh.MeshSizeMax", h)
+            gmsh.option.setNumber("Mesh.MeshSizeMin", 0.2 * h)
+            gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 12)
+            gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+            gmsh.option.setNumber("Mesh.Optimize", 1)
+            gmsh.model.mesh.generate(3)
+            gmsh.model.mesh.setOrder(order)
+            if order == 2:
+                gmsh.model.mesh.optimize("HighOrder")
+            with tempfile.TemporaryDirectory() as td:
+                f = str(Path(td) / "m.msh")
+                gmsh.option.setNumber("Mesh.SaveAll", 0)
+                gmsh.write(f)
+                mm = meshio.read(f)
+        finally:
+            gmsh.finalize()
+        key = "tetra" if order == 1 else "tetra10"
+        elems = np.vstack([c.data for c in mm.cells if c.type == key])
+        used = np.unique(elems)
+        remap = -np.ones(len(mm.points), np.int64)
+        remap[used] = np.arange(len(used))
+        elems = remap[elems]
+        X = mm.points[used]
+        if order == 2:                       # reorder mid-edge nodes to CalculiX C3D10
+            want = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]
+            sample = elems[:min(200, len(elems))]
+            slot = {}
+            for j, (a, b) in enumerate(want):       # nearest mid-edge slot (curved boundary edges allowed)
+                mid = 0.5 * (X[sample[:, a]] + X[sample[:, b]])
+                d = [np.median(np.linalg.norm(X[sample[:, k]] - mid, axis=1)) for k in range(4, 10)]
+                slot[j] = 4 + int(np.argmin(d))
+            elems = elems[:, [0, 1, 2, 3] + [slot[j] for j in range(6)]]
+            mid = 0.5 * (X[elems[:, [0, 1, 2, 0, 1, 2]]] + X[elems[:, [1, 2, 0, 3, 3, 3]]])
+            assert np.median(np.abs(X[elems[:, 4:]] - mid)) < 1e-6 * h, "unexpected TET10 node order"
+        return X, elems
+
     # Footprint regions of the 2.5D hexahedral mesh (see hex_mesh)
     FLOOR, WALL, RIB, BOSS = 0, 1, 2, 3
 
-    def hex_mesh(self, h: float | None = None, layer_h: float | None = None):
+    def load_discs(self):
+        """Centres and radii of the two press discs (bottom face, z = 0)."""
+        return [(self.load_c, self.r_load), (self.load_c2, 4.0)]
+
+    def hex_mesh(self, h: float | None = None, layer_h: float | None = None, embed_loads: bool = True):
         """All-hexahedral mesh of the nominal housing by layered extrusion.
 
         Every feature is a prism along z: the floor (0..t0), the perimeter
         wall (0..hw), the ribs (0..t0+hr0) and the bosses (0..t0+boss_h).
         The footprint is meshed once with quads respecting all outlines, then
         extruded band by band (:func:`hidennbench.hexmesh.layered_hex`).
+        With ``embed_loads`` the press-disc outlines are mesh lines, so the
+        loaded area is the same on every mesh.
         """
         from ..hexmesh import layered_hex, quad_footprint
         s, h = self, h or self.h
@@ -90,7 +160,8 @@ class Housing:
             inner = occ.addRectangle(s.tw, s.tw, 0, s.W - 2 * s.tw, s.H - 2 * s.tw)
             ribs = [(2, occ.addRectangle(x - s.rib_t / 2, s.tw, 0, s.rib_t, s.H - 2 * s.tw)) for x in s.rib_x]
             bosses = [(2, occ.addDisk(x, y, 0, s.boss_r, s.boss_r)) for x, y in s.boss_xy]
-            occ.fragment(body, [(2, inner)] + ribs + bosses)
+            loads = [(2, occ.addDisk(cx, cy, 0, r, r)) for (cx, cy), r in s.load_discs()] if embed_loads else []
+            occ.fragment(body, [(2, inner)] + ribs + bosses + loads)
             occ.synchronize()
             # drop pieces that fill the holes (the fragment re-creates them from the boss disks)
             # (identified by bounding box: a centroid can lie outside a ring-shaped face)

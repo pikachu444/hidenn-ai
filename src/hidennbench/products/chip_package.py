@@ -69,6 +69,34 @@ class ChipPackage:
         self.mesh = mesh
         return mesh
 
+    def hex_mesh(self, h: float | None = None, n_z: tuple | None = None):
+        """Structured all-hexahedral mesh of the nominal package (2 x 2 x 3 blocks).
+
+        In-plane cells of size about h, graded per block so that the die edge
+        is a grid line; ``n_z`` element layers in substrate, die and mold cap
+        (default: about h / 2 thick). Returns a HexMesh whose ``material``
+        attribute holds SUB/DIE/EMC per element.
+        """
+        from ..hexmesh import Footprint, layered_hex
+        h = h or self.h
+        xs = np.concatenate([np.linspace(0, self.w0, max(1, round(self.w0 / h)) + 1),
+                             np.linspace(self.w0, self.L, max(1, round((self.L - self.w0) / h)) + 1)[1:]])
+        n = len(xs)
+        X, Y = np.meshgrid(xs, xs)
+        nodes = np.column_stack([X.ravel(), Y.ravel()])
+        quads = np.array([[j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i]
+                          for j in range(n - 1) for i in range(n - 1)])
+        c = nodes[quads].mean(axis=1)
+        region = ((c[:, 0] < self.w0) & (c[:, 1] < self.w0)).astype(int)        # 1 = under the die
+        levels = [0.0, self.t_sub, self.t_sub + self.t_die, self.t_sub + self.t_die + self.tm0]
+        n_z = n_z or tuple(max(1, round((b - a) / (h / 2))) for a, b in zip(levels[:-1], levels[1:]))
+        hm = layered_hex(Footprint(nodes, quads, region), levels, list(n_z), lambda r, b: True)
+        mat = np.full(len(hm.hex8), EMC)
+        mat[hm.band == 0] = SUB
+        mat[(hm.band == 1) & (hm.region == 1)] = DIE
+        hm.material = mat
+        return hm
+
     # --------------------------------------------------------------- morphing
     def morph(self, X: np.ndarray, w: float, tm: float) -> np.ndarray:
         """Map reference coordinates to die half-width w and mold cap tm."""
