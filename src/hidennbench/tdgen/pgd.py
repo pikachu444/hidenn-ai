@@ -108,6 +108,25 @@ class TabulatedTerm:
             assert np.array_equal(key[np.minimum(pos, len(key) - 1)], k), "entry outside the pattern"
             np.add.at(self.data[g], pos, M.data)
 
+    @classmethod
+    def streamed(cls, pattern: sp.spmatrix, mats, n_g: int, dtype=np.float32) -> "TabulatedTerm":
+        """Build from a structural pattern and a generator of matrices, keeping
+        only one assembled matrix in memory at a time (large 3D models)."""
+        self = cls.__new__(cls)
+        S = abs(pattern.tocsr()).tocsr()
+        S.sort_indices()
+        self.indptr, self.indices, self.shape = S.indptr, S.indices, S.shape
+        rows = np.repeat(np.arange(S.shape[0]), np.diff(S.indptr))
+        key = rows.astype(np.int64) * S.shape[1] + S.indices
+        self.data = np.zeros((n_g, S.nnz), dtype=dtype)
+        for g, M in enumerate(mats):
+            M = M.tocoo()
+            k = M.row.astype(np.int64) * S.shape[1] + M.col
+            pos = np.searchsorted(key, k)
+            assert np.array_equal(key[np.minimum(pos, len(key) - 1)], k), "entry outside the pattern"
+            np.add.at(self.data[g], pos, M.data)
+        return self
+
     def combine(self, c: np.ndarray) -> sp.csr_matrix:
         return sp.csr_matrix((np.asarray(c, self.data.dtype) @ self.data, self.indices, self.indptr),
                              shape=self.shape).astype(np.float64)

@@ -109,7 +109,13 @@ def main():
     # ---------------------------------------------------------------- test set
     rng = np.random.default_rng(7)
     mu_test = lo + (hi - lo) * rng.random((args.n_test, len(dims)))
-    U_test = np.stack([full(mu) for mu in mu_test])
+    cache = ROOT / "results" / f"{tag}_test.npz"
+    if cache.exists() and np.load(cache)["mu"].shape == mu_test.shape and np.allclose(np.load(cache)["mu"], mu_test):
+        U_test = np.load(cache)["U"]                   # reuse reference solves of an interrupted run
+        full.times.append(float(np.load(cache)["t_full"]))
+    else:
+        U_test = np.stack([full(mu) for mu in mu_test])
+        np.savez_compressed(cache, mu=mu_test, U=U_test, free=free, iz=iz, t_full=np.mean(full.times))
     out["full_solve_s"] = float(np.mean(full.times))
     out["splu_factor_s"] = t_lu
     out["qoi_um_range"] = [float(1e3 * U_test[:, iz].min()), float(1e3 * U_test[:, iz].max())]
@@ -141,7 +147,6 @@ def main():
     res = solver.solve(max_modes=args.modes, callback=cb, tol=1e-6)
     out["td"] = dict(tabulate_s=t_tab, n_geometries=fam.n_g, curve=td_curve)
     (ROOT / "results" / f"{tag}.json").write_text(json.dumps(out, indent=1))
-    np.savez_compressed(ROOT / "results" / f"{tag}_test.npz", mu=mu_test, U=U_test, free=free, iz=iz)
     del fam, solver                                    # free the tabulated operators before POD
     np.savez_compressed(ROOT / "results" / f"{tag}_td_modes.npz", U=res.U, **{f"F{p}": f for p, f in enumerate(res.F)})
 
@@ -175,7 +180,6 @@ def main():
             print(f"  POD+RBF N={N}: rank {r}, rel L2 mean {e['rel_l2_mean']:.2e} max {e['rel_l2_max']:.2e} "
                   f"warp err mean {e['warp_abs_um_mean']:.3f} um", flush=True)
 
-    np.savez_compressed(ROOT / "results" / f"{tag}_test.npz", mu=mu_test, U=U_test, free=free, iz=iz)
     (ROOT / "results" / f"{tag}.json").write_text(json.dumps(out, indent=1))
     print("saved", flush=True)
 

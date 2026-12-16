@@ -186,23 +186,40 @@ class Housing:
         K, (f1, f2) = self.blocks(mu[:3])
         return mu[3] * K, mu[4] * f1 + mu[5] * f2
 
+    def structural_pattern(self):
+        """Sparsity pattern of the TET10 stiffness on the free dofs (all
+        element couplings, independent of the geometry)."""
+        import scipy.sparse as sp
+        conn = self._q.conn_q
+        dofs = (3 * conn[:, :, None] + np.arange(3)).reshape(len(conn), -1)
+        n = 3 * self._q.n_nodes
+        r = np.repeat(dofs, dofs.shape[1], axis=1).ravel()
+        c = np.tile(dofs, (1, dofs.shape[1])).ravel()
+        P = sp.csr_matrix((np.ones(len(r), np.float32), (r, c)), shape=(n, n))
+        return P[self.free][:, self.free]
+
     def family(self, dims=None, dtype=np.float32, verbose: bool = True):
         import itertools
         import time
         from ..tdgen.pgd import SeparatedFamily, TabulatedTerm
         dims = dims or self.default_dims()
-        Ks, f1, f2 = [], [], []
+        grid = list(itertools.product(*[d.nodes for d in dims[:3]]))
+        f1 = np.zeros((len(grid), len(self.free)))
+        f2 = np.zeros_like(f1)
         t0 = time.perf_counter()
-        for th in itertools.product(*[d.nodes for d in dims[:3]]):
-            K, (a, b) = self.blocks(th)
-            Ks.append(K)
-            f1.append(a)
-            f2.append(b)
+
+        def mats():
+            for g, th in enumerate(grid):
+                K, (a, b) = self.blocks(th)
+                f1[g], f2[g] = a, b
+                yield K
+
+        term = TabulatedTerm.streamed(self.structural_pattern(), mats(), len(grid), dtype)
         self.t_tabulate = time.perf_counter() - t0
         if verbose:
-            print(f"  tabulated {len(Ks)} geometries in {self.t_tabulate:.0f}s", flush=True)
+            print(f"  tabulated {len(grid)} geometries in {self.t_tabulate:.0f}s", flush=True)
         one = [np.ones(d.n) for d in dims[3:]]
         E, pc, ps = (d.nodes for d in dims[3:])
         a = [[E, one[1], one[2]]]
         b = [[one[0], pc, one[2]], [one[0], one[1], ps]]
-        return SeparatedFamily(dims, [TabulatedTerm(Ks, dtype)], a, [np.stack(f1), np.stack(f2)], b)
+        return SeparatedFamily(dims, [term], a, [f1, f2], b)
