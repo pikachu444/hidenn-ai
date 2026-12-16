@@ -1,0 +1,30 @@
+<p><b>해석.</b></p><ul>
+<li><b>이 문제에서는 TD가 POD+RBF보다 효율적이었습니다.</b> TD 30모드(사전 계산 2,189초, 자체 FE 112회 분량)는 CalculiX 정답 대비 변위 오차 4.0%, 중앙 처짐 오차 평균 49 µm입니다.
+같은 수준의 변위 오차를 내려면 POD+RBF는 CalculiX 해석이 약 150~200회 필요했고(200회 3.6%), 처짐 오차는 200회에서도 113 µm로 TD의 2배 이상이었습니다.
+처짐은 시험 설계에서 0.21~8.5 mm이므로, TD의 처짐 오차는 평균적으로 1~2% 수준입니다.</li>
+<li><b>칩 휨과 결과가 다른 이유는 하중의 성격입니다.</b> 누름 하중은 관심량인 처짐 방향으로 일을 하므로, 포텐셜 에너지를 줄이는 TD가 처짐부터 정확히 맞춥니다(컴플라이언스형 문제).
+반면 열 휨은 재료 간 구속으로 생긴 자기평형 응력이 에너지 대부분을 차지하고, 관심량인 굽힘은 에너지가 작습니다. 그래서 TD가 휨을 늦게 맞춥니다.
+<b>TD의 효율은 "관심량이 에너지에서 차지하는 비중"에 크게 좌우된다</b>는 것이 두 실험에서 얻은 가장 중요한 결과입니다.</li>
+<li>벽시계 시간만 보면 POD+RBF가 유리합니다. CalculiX 1회가 3.2초로 자체 Python FE(19.6초)보다 6배 빠르기 때문입니다. TD 사전 계산을 같은 수준의 컴파일 코드로 구현하면 이 차이는 줄어듭니다.
+그래서 알고리즘 비교에는 "FE 해석 환산 횟수"를 주 지표로 썼습니다. TD가 쓰는 강성 행렬은 CalculiX가 조립한 행렬과 3×10<sup>−11</sup> 이내로 같음을 확인했으므로, 연산자는 CalculiX에서 받아 쓸 수도 있습니다.</li>
+<li><b>축소 Galerkin 평가는 이 문제에서 불안정했습니다.</b> 형상 변수 3개를 Gauss 3점 사이에서 보간한 축소 강성 행렬이 양의 정부호성을 잃어 오차가 수백 %까지 커졌습니다.
+칩 문제(형상 변수 2개, 5점)에서는 안정했습니다. 형상 변수 방향의 축소 연산자 보간에는 안정화(예: 행렬 다양체 위 보간)가 필요하며, 분리형 평가는 이런 문제가 없었습니다.</li>
+<li>메모리 한도 때문에 형상 격자를 4×4×4에서 3×3×3으로 줄였습니다. 형상 격자 표는 형상 변수 수에 지수적으로 커지므로, 형상 변수가 4~5개를 넘는 문제에는 이 방식을 그대로 쓰기 어렵습니다.</li>
+</ul>
+<!--SPLIT-->
+<h3>11.6 종합</h3>
+<table class='t'><tr><th>질문</th><th>이번 실험의 답</th></tr>
+<tr><td>TD를 리브·보스·개구부가 있는 3D 제품 형상에 쓸 수 있는가</td><td>쓸 수 있습니다. 공간 인자를 유한요소장으로 두면 메시 종류에 제약이 없습니다. TAPS처럼 x·y·z를 분리하는 원래 방식은 이런 형상에 적용되지 않습니다.</td></tr>
+<tr><td>형상 변경을 다룰 수 있는가</td><td>메시 모핑으로 2~3개 형상 변수까지는 다룰 수 있습니다. 형상 변수마다 격자점 수만큼 조립이 곱으로 늘어, 많은 형상 변수에는 연산자 분리(EIM/DEIM)가 추가로 필요합니다. 공개 HiDeNN 문헌에는 이 부분이 없습니다.</td></tr>
+<tr><td>"데이터 없이"가 비용 이점이 되는가</td><td>문제에 따라 다릅니다. 컴플라이언스형(하우징 누름)에서는 같은 비용에서 관심량 오차가 POD+RBF의 절반 이하였습니다. 열 휨(칩)에서는 대등했습니다.</td></tr>
+<tr><td>정확도 확인에 주의할 점</td><td>에너지 오차가 작아도 관심량 오차가 클 수 있습니다(칩). TD 결과는 반드시 관심량 기준으로 독립 해석(CalculiX)과 대조해야 합니다.</td></tr>
+<tr><td>구현 범위</td><td>자체 코드는 HiDeNN 알고리즘(C-HiDeNN 보간, TD 풀이)에 한정했습니다. 정답 해석과 POD 학습 데이터는 CalculiX로, 양해법 충돌 기준은 OpenCourant로 계산했습니다. 8장 E1~E7의 일반 유한요소 비교도 같은 원칙으로 다시 계산할 예정입니다.</td></tr>
+</table>
+<p>메시는 gmsh(4.15)의 OpenCASCADE 기능으로 형상을 만들고 사면체 2차 요소로 생성했습니다. 사용자 저장소의 caelab-mesher로 육면체 우세 2차 메시도 시도했습니다. 그러나 칩 패키지처럼 여러 고체를 이어 붙인 STEP에서는 사면체로 대체된 영역이 품질 검사를 통과하지 못해, 이번 결과에는 포함하지 않았습니다.
+이 장의 코드와 데이터는 비공개 저장소 pikachu444/hidenn-study에 있습니다. 주요 위치는 다음과 같습니다.</p>
+<ul>
+<li>src/hidennbench/tdgen/pgd.py, morph.py, products/</li>
+<li>examples/e8_e9_td_vs_pod.py, e8_e9_ccx_reference.py</li>
+<li>results/e8_chip_warpage.json, e9_housing.json</li>
+</ul>
+<p>참고문헌 추가: F. Chinesta, P. Ladevèze, E. Cueto, "A short review on model order reduction based on proper generalized decomposition", Arch. Comput. Methods Eng. 18 (2011) 395–404; T. W. Sederberg, S. R. Parry, "Free-form deformation of solid geometric models", SIGGRAPH 1986; K. Stein, T. Tezduyar, R. Benney, "Mesh moving techniques for fluid-structure interactions with large displacements", J. Appl. Mech. 70 (2003) 58–63; G. Dhondt, CalculiX CrunchiX User's Manual 2.21; OpenCourant (github.com/OpenCourant/OpenCourant, release latest-20261011).</p>

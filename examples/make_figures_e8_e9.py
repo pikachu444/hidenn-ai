@@ -37,7 +37,8 @@ def convergence(tag, title, qoi_label):
     d = json.loads((ROOT / "results" / f"{tag}.json").read_text())
     fig, ax = plt.subplots(1, 2, figsize=(9, 3.4))
     td = d["td"]["curve"]
-    t = [c["offline_s"] for c in td]
+    fs = d["full_solve_s"]                       # own FE solve time: TD cost in full-solve equivalents
+    t = [c["offline_s"] / fs for c in td]
     for k, (key, lab) in enumerate([("rel_l2_mean", "TD (separated)"), ("galerkin_rel_l2_mean", "TD + reduced Galerkin")]):
         if key in td[0]:
             ax[0].loglog(t, [c[key] for c in td], "o-", ms=3, label=lab, color=["#1f6fb4", "#4aa3df"][k])
@@ -45,15 +46,13 @@ def convergence(tag, title, qoi_label):
     for k, (key, lab) in enumerate(qk):
         if key in td[0]:
             ax[1].loglog(t, [c[key] for c in td], "o-", ms=3, label=lab, color=["#1f6fb4", "#4aa3df"][k])
-    pr = d["pod_rbf"]
-    tp = [c["offline_s"] for c in pr]
-    ax[0].loglog(tp, [c["rel_l2_mean"] for c in pr], "s-", color="#d9622b", label="POD+RBF (N full solves)")
-    ax[1].loglog(tp, [c["warp_abs_um_mean"] for c in pr], "s-", color="#d9622b", label="POD+RBF (N full solves)")
-    for c in pr:
-        ax[0].annotate(f"N={c['N']}", (c["offline_s"], c["rel_l2_mean"]), fontsize=7, xytext=(3, 3),
-                       textcoords="offset points")
-    ax[0].set(xlabel="offline wall time (s)", ylabel="mean relative L2 error (test)", title=title)
-    ax[1].set(xlabel="offline wall time (s)", ylabel=f"mean |error| of {qoi_label} (um)")
+    pr = d["ccx"]["pod_rbf"] if "ccx" in d else d["pod_rbf"]
+    tp = [c["N"] for c in pr]
+    ax[0].loglog(tp, [c["rel_l2_mean"] for c in pr], "s-", color="#d9622b", label="POD+RBF (N CalculiX solves)")
+    ax[1].loglog(tp, [c["warp_abs_um_mean"] for c in pr], "s-", color="#d9622b", label="POD+RBF (N CalculiX solves)")
+    xl = "offline cost (number of full FE solves)"
+    ax[0].set(xlabel=xl, ylabel="mean relative L2 error vs CalculiX", title=title)
+    ax[1].set(xlabel=xl, ylabel=f"mean |error| of {qoi_label} (um)")
     ax[0].legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(FIG / f"{tag}_convergence.png", dpi=150)
@@ -61,10 +60,12 @@ def convergence(tag, title, qoi_label):
 
 
 def bottom_view(case, tag, qlabel):
+    prm = json.loads((ROOT / "results" / f"{tag}.json").read_text())["params"]
+    ng, na = prm[0]["n"], prm[-1]["n"]
     if case == "chip":
         cp = ChipPackage()
         cp.build_mesh()
-        dims = cp.default_dims()
+        dims = cp.default_dims(ng, na)
         free = cp.free_dofs()
 
         def geo(mu):
@@ -73,12 +74,13 @@ def bottom_view(case, tag, qlabel):
         cp = Housing()
         cp.build_mesh()
         cp.setup()
-        dims = cp.default_dims()
+        dims = cp.default_dims(ng, na)
         free = cp.free
 
         def geo(mu):
             return cp._morpher.nodes(mu[:3])
-    T = np.load(ROOT / "results" / f"{tag}_test.npz")
+    T = np.load(ROOT / "results" / (f"{tag}_test_ccx.npz" if (ROOT / "results" / f"{tag}_test_ccx.npz").exists()
+                                     else f"{tag}_test.npz"))
     Md = np.load(ROOT / "results" / f"{tag}_td_modes.npz")
     res = PGDResult(Md["U"], [Md[f"F{p}"] for p in range(len(dims))])
     mu, U = T["mu"], T["U"]
@@ -102,7 +104,7 @@ def bottom_view(case, tag, qlabel):
         ax[k].set_aspect("equal")
         ax[k].grid(False)
         names = ", ".join(f"{d.name}={v:.3g}" for d, v in zip(dims[:3], mu[i][:3]))
-        ax[k].set_title(f"{lab}: uz (um)\n{names}", fontsize=7)
+        ax[k].set_title(f"{'CalculiX' if lab == 'FE' else lab}: uz (um)\n{names}", fontsize=7)
         fig.colorbar(tc, ax=ax[k], shrink=0.8)
     fig.suptitle(f"{qlabel}: bottom face, morphed geometry (median TD error {rel[med]:.1%})", fontsize=9)
     fig.tight_layout()

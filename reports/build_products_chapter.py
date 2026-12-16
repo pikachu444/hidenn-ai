@@ -37,7 +37,7 @@ def pct(x):
 
 def result_table(d, qlabel, unit_scale=1.0, qunit="µm"):
     rows = ["<table class='t'><tr><th>방법</th><th>설정</th><th>사전 계산 시간(초)</th>"
-            "<th>FE 해석 환산 횟수</th><th>변위 상대오차 평균 / 최대</th>"
+            "<th>FE 해석 환산 횟수</th><th>변위 상대오차 평균 / 최대(CalculiX 대비)</th>"
             f"<th>{qlabel} 오차 평균 / 최대({qunit})</th></tr>"]
     fs = d["full_solve_s"]
     last = d["td"]["curve"][-1]["modes"]
@@ -51,8 +51,8 @@ def result_table(d, qlabel, unit_scale=1.0, qunit="µm"):
                 f"<td>{c['offline_s'] / fs:.0f}</td><td>{pct(c['galerkin_rel_l2_mean'])} / "
                 f"{pct(c['galerkin_rel_l2_max'])}</td><td>{unit_scale * c['galerkin_warp_abs_um_mean']:.2f} / "
                 f"{unit_scale * c['galerkin_warp_abs_um_max']:.2f}</td></tr>")
-    for c in d["pod_rbf"]:
-        rows.append(f"<tr><td>POD+RBF</td><td>FE {c['N']}회, 기저 {c['rank']}개</td><td>{c['offline_s']:.0f}</td>"
+    for c in d["ccx"]["pod_rbf"]:
+        rows.append(f"<tr><td>POD+RBF</td><td>CalculiX {c['N']}회, 기저 {c['rank']}개</td><td>{c['offline_s']:.0f}</td>"
                     f"<td>{c['N']}</td><td>{pct(c['rel_l2_mean'])} / {pct(c['rel_l2_max'])}</td>"
                     f"<td>{unit_scale * c['warp_abs_um_mean']:.2f} / {unit_scale * c['warp_abs_um_max']:.2f}</td></tr>")
     rows.append("</table>")
@@ -133,11 +133,11 @@ FE 1회는 평균 {e8['full_solve_s']:.1f}초입니다.</p>""")
         H.append(img("e8_chip_warpage_convergence.png", "그림 11-1. E8 사전 계산 시간에 따른 시험 오차. 왼쪽은 변위장 상대오차, 오른쪽은 모서리 휨 오차."))
         H.append(img("e8_chip_warpage_bottom.png", "그림 11-2. E8 기판 바닥면 z 변위. 왼쪽 두 그림은 휨이 가장 큰 설계와 가장 작은 설계의 FE 해, 오른쪽은 오차가 중앙값인 설계의 TD 오차."))
         c40 = e8["td"]["curve"][-1]
-        p100 = next(c for c in e8["pod_rbf"] if c["N"] == 100)
+        p100 = next(c for c in e8["ccx"]["pod_rbf"] if c["N"] == 100)
         H.append(f"""<p><b>해석.</b></p><ul>
-<li>같은 사전 계산 시간으로 비교하면 TD와 POD+RBF는 대등합니다. TD {c40['modes']}모드({c40['offline_s']:.0f}초)는 변위 오차 {pct(c40['rel_l2_mean'])}, 휨 오차 평균 {c40['warp_abs_um_mean']:.1f} µm이고,
-POD+RBF 100회({p100['offline_s']:.0f}초)는 {pct(p100['rel_l2_mean'])}, {p100['warp_abs_um_mean']:.1f} µm입니다. TD가 "데이터 없이" 만든다는 점이 비용상 이점으로 이어지지는 않았습니다.
-TD의 사전 계산은 FE 약 {c40['offline_s'] / e8['full_solve_s']:.0f}회 분량입니다.</li>
+<li>같은 FE 해석 환산 횟수(약 100~130회)로 비교하면 TD와 POD+RBF는 대등합니다. TD {c40['modes']}모드({c40['offline_s']:.0f}초)는 변위 오차 {pct(c40['rel_l2_mean'])}, 휨 오차 평균 {c40['warp_abs_um_mean']:.1f} µm이고,
+POD+RBF(CalculiX 100회, {p100["offline_s"]:.0f}초)는 {pct(p100['rel_l2_mean'])}, {p100['warp_abs_um_mean']:.1f} µm입니다. TD의 사전 계산은 자체 FE 약 {c40['offline_s'] / e8['full_solve_s']:.0f}회 분량입니다.
+벽시계 시간은 CalculiX가 빨라(1회 {e8['ccx']['ccx_solve_s']:.1f}초) POD+RBF가 유리합니다. 이 문제에서는 TD가 "데이터 없이" 만든다는 점이 비용상 이점으로 이어지지 않았습니다.</li>
 <li>TD는 모드 수에 대해 느리게, 계단 모양으로 수렴했습니다. 원인은 정식화에 있습니다. TD는 매개변수 공간 전체의 포텐셜 에너지를 최소화하므로 에너지가 큰 응답부터 맞춥니다.
 열 하중에서는 각 재료가 자유 팽창하려는 것을 서로 구속하는 평면 내 응력 상태가 에너지 대부분을 차지하고, 설계자가 보는 휨은 에너지가 작은 굽힘 변형입니다.
 작은 격자(64점) 점검에서 TD 16모드는 에너지 노름 오차 1.9%였지만 변위 오차는 12%였고, 같은 점들의 최적 기저(POD) 12개로 Galerkin 풀이를 하면 0.6%였습니다.
