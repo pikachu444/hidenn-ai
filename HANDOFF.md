@@ -100,3 +100,14 @@ python -u e10_element_study.py --case chip      # 약 6분, 메모리 약 5 GB
 - `src/hidennbench/hexmesh.py`: 2.5D 층 돌출 헥사 메시. `Housing.hex_mesh`, `Housing.tet_mesh`, `ChipPackage.hex_mesh`
 - `examples/e{4,5,6,7}_*{calculix,opencourant}.py`, `examples/e10_element_study.py`
 - `reports/build_solver_rebaseline.py`: 보고서 갱신
+
+## 진행 기록
+
+### 2026-12-17 00:39~00:42 KST — 서버 인계 및 환경 점검
+
+- 00:39 — 빈 작업 폴더에 `main`의 `13c5a6d`를 복제하고 인계 문서를 전부 읽었습니다. 2절에서 완료로 표시한 실험의 JSON 9개를 읽어 확인했습니다. E10 칩과 하우징은 각각 12행입니다. 3D C-HiDeNN 하우징은 미완료입니다.
+- 00:39 — Ubuntu 24.04 ARM64 서버에서 CPU 2개, 메모리 총 11.6 GiB, 가용 약 7.5 GiB, 스왑 0을 확인했습니다. 기존 CalculiX는 `ccx -v`에서 2.21을 반환했습니다. 작업은 최대 2스레드로 제한하고, 이후 계산 직전에 가용 메모리와 부하를 다시 확인합니다.
+- 00:40~00:41 — Python 3.12.3으로 `.venv`를 만들고 프로젝트와 의존성을 설치했습니다. pip에서 ARM64용 gmsh를 찾지 못해 Ubuntu의 python3-gmsh와 관련 라이브러리를 `~/tools/hidenn-setup`에 풀어 가상환경에 연결했습니다. Gmsh 4.12.1 초기화·종료, JAX 0.12.1 CPU 인식, 모듈 불러오기와 `pip check`를 통과했습니다.
+- 00:41 — 1절의 공식 ZIP(83,933,903바이트)을 받아 Python zipfile로 지정 위치에 풀었습니다. 공식 실행 파일은 x86-64라 직접 실행 시 오류 8이 발생했습니다. 시스템 설정과 원본 바이너리를 유지하고 `~/tools`에 QEMU 8.2.2와 x86-64 라이브러리를 별도로 설치했습니다. 이 서버에서 `export OPENCOURANT_HOME="$HOME/tools/opencourant/OpenCourant-qemu"`를 적용해 저장소의 환경 설정 함수로 Starter와 Engine의 `-version`을 확인했습니다. 두 프로그램 모두 2026-10-11 빌드이며 종료 코드는 0입니다. 실제 해석과 변환기 동작, 소요 시간은 미검증입니다.
+- 00:42 — E5의 `results_oc.json`은 아직 없습니다. 기존 `reports/e5/opencourant.json`의 길이 21.573 mm와 최대 반폭 12.675 mm는 이전 계산값입니다. 재채점에 필요한 `reports/e5/CH_1_2_2.5_4x40.npz`와 `reports/e5/CH_1_2_2.5_8x81.npz`는 Git 제외 대상이며 복제본과 저장소 이력에 없습니다. 재실행 전에 두 파일을 확보하거나 C-HiDeNN 두 행의 재계산 여부를 결정해야 합니다.
+- 00:42 — 3절의 E5 로그는 `/tmp/e5_oc.log`, 요청문은 `~/hidenn_e5.log`이며 스크립트 작업 경로는 `/tmp/oc_e5b`입니다. 모두 쓰기 허용 범위 밖이므로 추후 실행 시 경로 조정이 필요합니다. 저장소의 `docs/hidenn_report_ko.html`은 11장이 연구의 한계인 구판입니다. 최신 원본은 전달 대기 중입니다. 4절의 float32 적용은 결과 보존 여부를 검증해야 합니다. 실험·보고서 갱신·프로파일링은 시작하지 않았습니다.
