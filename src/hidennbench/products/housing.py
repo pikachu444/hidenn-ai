@@ -223,3 +223,19 @@ class Housing:
         a = [[E, one[1], one[2]]]
         b = [[one[0], pc, one[2]], [one[0], one[1], ps]]
         return SeparatedFamily(dims, [term], a, [f1, f2], b)
+
+    def calculix_solve(self, mu, workdir, nt: int = 2):
+        """Independent reference: CalculiX C3D10 on the morphed mesh, screw holes
+        fixed, press loads as element-face pressures (*DLOAD)."""
+        from ..interp.fem import QuadraticFEM
+        from ..references import calculix
+        m = Mesh(self._morpher.nodes(mu[:3]), self.mesh.elems.copy())
+        q = QuadraticFEM(m)
+        fixed = {c: self.fixed[self.fixed % 3 == c] // 3 for c in range(3)}
+        dl = []
+        for which, pr in ((0, mu[4]), (1, mu[5])):
+            F = self.load_facets(which)
+            eids = self.mesh.element_of_facets(F)
+            dl.append((eids, calculix.tet_faces_of(self.mesh.elems, eids, F), pr))
+        u, t = calculix.solve(workdir, q.nodes, q.conn_q, "C3D10", mu[3], self.nu, fixed, None, nt=nt, dloads=dl)
+        return u.ravel()[self.free], t

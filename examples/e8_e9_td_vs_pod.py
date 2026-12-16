@@ -126,7 +126,7 @@ def main():
     t0 = time.perf_counter()
     fam = cp.family(dims)
     t_tab = time.perf_counter() - t0
-    solver = PGDSolver(fam, K0)
+    solver = PGDSolver(fam, M_inv)          # share the nominal factorisation
     td_curve = []
 
     def cb(res):

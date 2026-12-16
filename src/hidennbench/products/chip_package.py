@@ -184,3 +184,22 @@ class ChipPackage:
         b = [vec(E_sub=nodes["E_sub"], alpha_sub=nodes["alpha_sub"]), vec(),
              vec(E_mold=nodes["E_mold"], alpha_mold=nodes["alpha_mold"])]
         return SeparatedFamily(dims, K_terms, a, f_terms, b)
+
+    def calculix_solve(self, mu, workdir, nt: int = 2):
+        """Independent reference: CalculiX C3D10 with per-material elasticity,
+        *EXPANSION and a uniform *TEMPERATURE step on the morphed mesh.
+        Returns the displacement on this model's free dofs and the wall time."""
+        from ..interp.fem import QuadraticFEM
+        from ..references import calculix
+        w, tm, Es, a_s, Em, a_m = mu
+        m = Mesh(self.morph(self.mesh.nodes, w, tm), self.mesh.elems.copy())
+        q = QuadraticFEM(m)
+        fix = self.symmetry_dofs(q.nodes)
+        fixed = {c: fix[fix % 3 == c] // 3 for c in range(3)}
+        E = {SUB: Es, DIE: self.E_nom[DIE], EMC: Em}
+        a = {SUB: a_s, DIE: self.a_nom[DIE], EMC: a_m}
+        mats = [(MATERIAL_NAMES[k].upper(), np.where(self.mesh.elem_tags == k)[0], E[k], self.nu[k], a[k])
+                for k in (SUB, DIE, EMC)]
+        u, t = calculix.solve(workdir, q.nodes, q.conn_q, "C3D10", 0, 0, fixed, None, nt=nt,
+                              materials=mats, dT=self.dT)
+        return u.ravel()[self.free_dofs()], t

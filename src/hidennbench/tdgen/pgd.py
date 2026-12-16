@@ -210,12 +210,17 @@ class PGDResult:
 
 
 class PGDSolver:
-    def __init__(self, fam: SeparatedFamily, precond_matrix: sp.spmatrix, verbose: bool = True):
+    def __init__(self, fam: SeparatedFamily, precond, verbose: bool = True):
+        """precond: a matrix to factorise (nominal operator) or an existing
+        LinearOperator approximating its inverse (to share one factorisation)."""
         self.fam = fam
         t0 = time.perf_counter()
-        self.lu = sla.splu(precond_matrix.tocsc(), permc_spec="COLAMD")
+        if isinstance(precond, sla.LinearOperator):
+            self.M_inv = precond
+        else:
+            lu = sla.splu(precond.tocsc(), permc_spec="COLAMD")
+            self.M_inv = sla.LinearOperator(precond.shape, matvec=lu.solve)
         self.t_factor = time.perf_counter() - t0
-        self.M_inv = sla.LinearOperator(precond_matrix.shape, matvec=self.lu.solve)
         self.verbose = verbose
         self.n_spatial_solves = 0
         self.n_cg = 0
