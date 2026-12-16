@@ -90,7 +90,7 @@ class TabulatedTerm:
     Data are stored as an (n_g, nnz) array so that sum_g c_g K[g] is one
     matrix-vector product on the data."""
 
-    def __init__(self, mats: list[sp.spmatrix]):
+    def __init__(self, mats: list[sp.spmatrix], dtype=np.float64):
         # structural union of the patterns (|.| so that no entry cancels)
         S = abs(mats[0].tocsr())
         for M in mats[1:]:
@@ -100,7 +100,7 @@ class TabulatedTerm:
         self.indptr, self.indices, self.shape = S.indptr, S.indices, S.shape
         rows = np.repeat(np.arange(S.shape[0]), np.diff(S.indptr))
         key = rows.astype(np.int64) * S.shape[1] + S.indices
-        self.data = np.zeros((len(mats), S.nnz))
+        self.data = np.zeros((len(mats), S.nnz), dtype=dtype)
         for g, M in enumerate(mats):
             M = M.tocoo()
             k = M.row.astype(np.int64) * S.shape[1] + M.col
@@ -109,10 +109,11 @@ class TabulatedTerm:
             np.add.at(self.data[g], pos, M.data)
 
     def combine(self, c: np.ndarray) -> sp.csr_matrix:
-        return sp.csr_matrix((c @ self.data, self.indices, self.indptr), shape=self.shape)
+        return sp.csr_matrix((np.asarray(c, self.data.dtype) @ self.data, self.indices, self.indptr),
+                             shape=self.shape).astype(np.float64)
 
     def matrix(self, g: int) -> sp.csr_matrix:
-        return sp.csr_matrix((self.data[g], self.indices, self.indptr), shape=self.shape)
+        return sp.csr_matrix((self.data[g].astype(np.float64), self.indices, self.indptr), shape=self.shape)
 
     def apply_all(self, v: np.ndarray) -> np.ndarray:
         """K[g] v for every g: (n_g, n). v may be (n,) or (n_g, n)."""

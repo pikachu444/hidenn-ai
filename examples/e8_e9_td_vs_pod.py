@@ -1,4 +1,11 @@
-"""E8: thermal warpage of a molded flip-chip package with six design variables.
+"""E8/E9: space-parameter TD vs POD+RBF vs full FE on product-like 3D parts.
+
+--case chip     (E8) thermal warpage of a molded flip-chip package
+--case housing  (E9) press test of a mobile rear-housing segment with ribs,
+                screw bosses and a camera opening (shape: floor thickness,
+                rib height, opening width; E; two press loads)
+
+E8 details:
 
 Design variables (PARAMS order): die half-width w [3, 6] mm and mold cap
 thickness tm [0.2, 0.6] mm (shape, by mesh morphing), substrate modulus and
@@ -23,6 +30,7 @@ from scipy.interpolate import RBFInterpolator
 from scipy.stats import qmc
 
 from hidennbench.products.chip_package import ChipPackage
+from hidennbench.products.housing import Housing
 from hidennbench.tdgen.pgd import PGDSolver
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class FullSolver:
     """Full-order solves, PCG preconditioned by the nominal factorisation."""
 
-    def __init__(self, cp: ChipPackage, M_inv):
+    def __init__(self, cp, M_inv):
         self.cp, self.M_inv = cp, M_inv
         self.times = []
 
@@ -49,29 +57,41 @@ def errors(U_pred, U_ref, iz):
     wp, wr = U_pred[:, iz], U_ref[:, iz]
     return dict(rel_l2_mean=float(rel.mean()), rel_l2_max=float(rel.max()),
                 warp_abs_um_mean=float(1e3 * np.abs(wp - wr).mean()),
+                warp_abs_um_max=float(1e3 * np.abs(wp - wr).max()),
                 warp_rel_max=float(np.max(np.abs(wp - wr) / np.abs(wr))))
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--h", type=float, default=0.6)
-    ap.add_argument("--n-geo", type=int, default=5)
-    ap.add_argument("--n-aff", type=int, default=5)
+    ap.add_argument("--case", default="chip", choices=["chip", "housing"])
+    ap.add_argument("--h", type=float, default=None)
+    ap.add_argument("--n-geo", type=int, default=None)
+    ap.add_argument("--n-aff", type=int, default=None)
     ap.add_argument("--modes", type=int, default=30)
     ap.add_argument("--n-test", type=int, default=40)
     ap.add_argument("--pod-n", type=str, default="25,50,100,200")
     args = ap.parse_args()
 
-    cp = ChipPackage(h=args.h)
-    mesh = cp.build_mesh()
-    dims = cp.default_dims(args.n_geo, args.n_aff)
+    from hidennbench.interp.fem import QuadraticFEM
+    tag = "e8_chip_warpage" if args.case == "chip" else "e9_housing"
+    if args.case == "chip":
+        cp = ChipPackage(**({"h": args.h} if args.h else {}))
+        mesh = cp.build_mesh()
+        dims = cp.default_dims(args.n_geo or 5, args.n_aff or 5)
+        free = cp.free_dofs()
+        nodes = QuadraticFEM(mesh).nodes
+        _, qnode = cp.warpage_nodes(nodes)            # QoI: corner warpage uz
+    else:
+        cp = Housing(**({"h": args.h} if args.h else {}))
+        mesh = cp.build_mesh()
+        cp.setup()
+        dims = cp.default_dims(args.n_geo or 4, args.n_aff or 4)
+        free = cp.free
+        nodes = QuadraticFEM(mesh).nodes              # QoI: uz at the press centre
+        qnode = int(np.argmin(np.linalg.norm(nodes - np.array([*cp.load_c, 0.0]), axis=1)))
     lo = np.array([d.lo for d in dims])
     hi = np.array([d.hi for d in dims])
-    free = cp.free_dofs()
-    from hidennbench.interp.fem import QuadraticFEM
-    nodes = QuadraticFEM(mesh).nodes
-    _, corner = cp.warpage_nodes(nodes)
-    iz = int(np.searchsorted(free, 3 * corner + 2))
+    iz = int(np.searchsorted(free, 3 * qnode + 2))
     out = dict(mesh=dict(nodes=int(mesh.n_nodes), tets=int(mesh.n_elems), tet10_nodes=int(len(nodes)),
                          free_dofs=int(len(free))),
                params=[dict(name=d.name, lo=d.lo, hi=d.hi, n=d.n, geometric=d.geometric) for d in dims])
@@ -92,9 +112,9 @@ def main():
     U_test = np.stack([full(mu) for mu in mu_test])
     out["full_solve_s"] = float(np.mean(full.times))
     out["splu_factor_s"] = t_lu
-    out["warpage_um_range"] = [float(1e3 * U_test[:, iz].min()), float(1e3 * U_test[:, iz].max())]
+    out["qoi_um_range"] = [float(1e3 * U_test[:, iz].min()), float(1e3 * U_test[:, iz].max())]
     print(f"test set done: mean full solve {out['full_solve_s']:.1f}s, warpage range "
-          f"{out['warpage_um_range']} um", flush=True)
+          f"{out['qoi_um_range']} um", flush=True)
 
     # --------------------------------------------------------------------- TD
     t0 = time.perf_counter()
@@ -120,7 +140,10 @@ def main():
 
     res = solver.solve(max_modes=args.modes, callback=cb, tol=1e-6)
     out["td"] = dict(tabulate_s=t_tab, n_geometries=fam.n_g, curve=td_curve)
-    np.savez_compressed(ROOT / "results" / "e8_td_modes.npz", U=res.U, **{f"F{p}": f for p, f in enumerate(res.F)})
+    (ROOT / "results" / f"{tag}.json").write_text(json.dumps(out, indent=1))
+    np.savez_compressed(ROOT / "results" / f"{tag}_test.npz", mu=mu_test, U=U_test, free=free, iz=iz)
+    del fam, solver                                    # free the tabulated operators before POD
+    np.savez_compressed(ROOT / "results" / f"{tag}_td_modes.npz", U=res.U, **{f"F{p}": f for p, f in enumerate(res.F)})
 
     # ----------------------------------------------------------------- POD+RBF
     out["pod_rbf"] = []
@@ -148,11 +171,12 @@ def main():
             e = errors(U_pred, U_test, iz)
             e.update(N=N, rank=r, offline_s=float(np.sum(t_tr) + t_fit), online_ms=1e3 * t_ev)
             out["pod_rbf"].append(e)
+            (ROOT / "results" / f"{tag}.json").write_text(json.dumps(out, indent=1))
             print(f"  POD+RBF N={N}: rank {r}, rel L2 mean {e['rel_l2_mean']:.2e} max {e['rel_l2_max']:.2e} "
                   f"warp err mean {e['warp_abs_um_mean']:.3f} um", flush=True)
 
-    np.savez_compressed(ROOT / "results" / "e8_test.npz", mu=mu_test, U=U_test, free=free, iz=iz)
-    (ROOT / "results" / "e8_chip_warpage.json").write_text(json.dumps(out, indent=1))
+    np.savez_compressed(ROOT / "results" / f"{tag}_test.npz", mu=mu_test, U=U_test, free=free, iz=iz)
+    (ROOT / "results" / f"{tag}.json").write_text(json.dumps(out, indent=1))
     print("saved", flush=True)
 
 
