@@ -64,14 +64,16 @@ def run(deck: str | Path, workdir: str | Path, nt: int = 2, timeout: float = 720
                        cwd=workdir, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
     stem = local.stem
     listing = (workdir / f"{stem}_0000.out").read_text(errors="ignore")
-    n_err = int(listing.split("ERROR(S)")[0].split()[-1]) if "ERROR(S)" in listing else -1
+    import re
+    counts = re.findall(r"(\d+)\s+ERROR\(S\)", listing)
+    n_err = int(counts[-1]) if counts else -1
     rads = sorted(glob.glob(str(workdir / f"{stem}_0001.rad")))
     if n_err != 0 or not rads:
         return OCResult(workdir, [], False, n_err, time.perf_counter() - t0)
     with open(workdir / "engine.log", "w") as log:
         subprocess.run([str(ex / "engine_linux64_gf"), "-i", Path(rads[0]).name, "-nt", str(nt)],
                        cwd=workdir, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
-    anim = sorted(glob.glob(str(workdir / f"{stem}A[0-9][0-9][0-9]*")))
+    anim = sorted(a for a in glob.glob(str(workdir / f"{stem}A[0-9][0-9][0-9]*")) if Path(a).suffix == "")
     ok = "NORMAL TERMINATION" in (workdir / f"{stem}_0001.out").read_text(errors="ignore")
     return OCResult(workdir, anim, ok, n_err, time.perf_counter() - t0)
 

@@ -66,6 +66,59 @@ class Housing:
                                        "Mesh.MeshSizeFromCurvature": 12})
         return self.mesh
 
+    # Footprint regions of the 2.5D hexahedral mesh (see hex_mesh)
+    FLOOR, WALL, RIB, BOSS = 0, 1, 2, 3
+
+    def hex_mesh(self, h: float | None = None, layer_h: float | None = None):
+        """All-hexahedral mesh of the nominal housing by layered extrusion.
+
+        Every feature is a prism along z: the floor (0..t0), the perimeter
+        wall (0..hw), the ribs (0..t0+hr0) and the bosses (0..t0+boss_h).
+        The footprint is meshed once with quads respecting all outlines, then
+        extruded band by band (:func:`hidennbench.hexmesh.layered_hex`).
+        """
+        from ..hexmesh import layered_hex, quad_footprint
+        s, h = self, h or self.h
+        layer_h = layer_h or h / 2
+
+        def build(gmsh):
+            occ = gmsh.model.occ
+            base = occ.addRectangle(0, 0, 0, s.W, s.H)
+            holes = [(2, occ.addDisk(x, y, 0, s.hole_r, s.hole_r)) for x, y in s.boss_xy]
+            cam = (2, occ.addRectangle(s.cam_x[0], s.cam_y[0], 0, s.cam_x[1] - s.cam_x[0], s.cam_y[1] - s.cam_y[0]))
+            body, _ = occ.cut([(2, base)], holes + [cam])
+            inner = occ.addRectangle(s.tw, s.tw, 0, s.W - 2 * s.tw, s.H - 2 * s.tw)
+            ribs = [(2, occ.addRectangle(x - s.rib_t / 2, s.tw, 0, s.rib_t, s.H - 2 * s.tw)) for x in s.rib_x]
+            bosses = [(2, occ.addDisk(x, y, 0, s.boss_r, s.boss_r)) for x, y in s.boss_xy]
+            occ.fragment(body, [(2, inner)] + ribs + bosses)
+            occ.synchronize()
+            # drop pieces that fill the holes (the fragment re-creates them from the boss disks)
+            # (identified by bounding box: a centroid can lie outside a ring-shaped face)
+            for d, t in gmsh.model.getEntities(2):
+                x0, y0, _, x1, y1, _ = occ.getBoundingBox(d, t)
+                inside_hole = any(x0 > x - 1.01 * s.hole_r and x1 < x + 1.01 * s.hole_r and
+                                  y0 > y - 1.01 * s.hole_r and y1 < y + 1.01 * s.hole_r for x, y in s.boss_xy)
+                inside_cam = (x0 > s.cam_x[0] - 1e-6 and x1 < s.cam_x[1] + 1e-6 and
+                              y0 > s.cam_y[0] - 1e-6 and y1 < s.cam_y[1] + 1e-6)
+                if inside_hole or inside_cam:
+                    occ.remove([(d, t)], recursive=True)
+
+        def region_of(c):
+            x, y = c
+            if min(x, y, s.W - x, s.H - y) < s.tw:
+                return s.WALL
+            if any(abs(x - xr) < s.rib_t / 2 for xr in s.rib_x):
+                return s.RIB
+            if any(np.hypot(x - bx, y - by) < s.boss_r for bx, by in s.boss_xy):
+                return s.BOSS
+            return s.FLOOR
+
+        fp = quad_footprint(build, h, region_of)
+        top = {s.FLOOR: s.t0, s.WALL: s.hw, s.RIB: s.t0 + s.hr0, s.BOSS: s.t0 + s.boss_h}
+        levels = sorted(set(top.values()) | {0.0})
+        n_layers = [max(1, int(round((b - a) / layer_h))) for a, b in zip(levels[:-1], levels[1:])]
+        return layered_hex(fp, levels, n_layers, lambda r, b: top[r] >= levels[b + 1] - 1e-12)
+
     # --------------------------------------------------------------- facets
     def _facets(self):
         m = self.mesh

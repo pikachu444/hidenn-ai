@@ -1,0 +1,79 @@
+{
+ "reference": "OpenCourant latest-20261011, 1-layer hex plane strain, 16 cells through the wall",
+ "ref": {
+  "absorbed_energy": 760.560268089388,
+  "mean_force": 44.044210189999994,
+  "wall_s": 187.50610166700062,
+  "ep_max": 0.07385879755020142
+ },
+ "rows": [
+  {
+   "example": "E7",
+   "method": "FEM-HEX8",
+   "solver": "OpenCourant (1-layer hex, ELFORM 2)",
+   "cells_thru_wall": 2,
+   "dof": 246,
+   "wall_s": 13.195372439999119,
+   "absorbed_energy": 762.7611002299693,
+   "energy_err": 0.002893698544245553,
+   "mean_force": 43.830336100000004,
+   "mean_force_ref": 44.044210189999994,
+   "force_hist_relL2": 0.2113166388393296,
+   "mean_disp_err": 0.0373914540604055,
+   "max_disp_err": 0.14677000045776367,
+   "rel_L2": 0.012028863473031958,
+   "ep_max": 0.053022000938653946
+  },
+  {
+   "example": "E7",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "cells_thru_wall": 2,
+   "dof": 246,
+   "wall_s": 22.286739586000294,
+   "absorbed_energy": 749.4414355191411,
+   "energy_err": 0.014619265608205733,
+   "mean_force": 48.2032575049551,
+   "mean_force_ref": 44.044210189999994,
+   "force_hist_relL2": 0.7694198626563572,
+   "mean_disp_err": 0.024325623846564632,
+   "max_disp_err": 0.05745358390264066,
+   "rel_L2": 0.00712215757427773,
+   "ep_max": 0.07114890017820616
+  },
+  {
+   "example": "E7",
+   "method": "FEM-HEX8",
+   "solver": "OpenCourant (1-layer hex, ELFORM 2)",
+   "cells_thru_wall": 4,
+   "dof": 820,
+   "wall_s": 23.661033998001585,
+   "absorbed_energy": 766.0901602886452,
+   "energy_err": 0.0072708139397668296,
+   "mean_force": 44.63542149499999,
+   "mean_force_ref": 44.044210189999994,
+   "force_hist_relL2": 0.0837285815106582,
+   "mean_disp_err": 0.011270588916596642,
+   "max_disp_err": 0.035449981689453125,
+   "rel_L2": 0.0031629909269810315,
+   "ep_max": 0.058078598231077194
+  },
+  {
+   "example": "E7",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "cells_thru_wall": 4,
+   "dof": 820,
+   "wall_s": 229.8026772000003,
+   "absorbed_energy": 735.8571593655628,
+   "energy_err": 0.03248014622941351,
+   "mean_force": 45.33143295816672,
+   "mean_force_ref": 44.044210189999994,
+   "force_hist_relL2": 0.7526774954932666,
+   "mean_disp_err": 0.005034939052421358,
+   "max_disp_err": 0.025591600107452095,
+   "rel_L2": 0.0018690830562036191,
+   "ep_max": 0.08024867853665088
+  }
+ ]
+}
