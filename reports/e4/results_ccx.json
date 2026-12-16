@@ -1,0 +1,99 @@
+{
+ "reference": "CalculiX CPE6 160x16 implicit dynamic NLGEOM",
+ "ref": {
+  "tip_min": -8.161597,
+  "wall_s": 551.305707065
+ },
+ "rows": [
+  {
+   "example": "E4",
+   "method": "FEM-T3",
+   "solver": "CalculiX 2.21 implicit CPE3",
+   "mesh": "20x2",
+   "dof": 126,
+   "dt": 0.0025,
+   "wall_s": 34.83425638000017,
+   "tip_hist_relL2": 1.3470988209578594,
+   "tip_min": -6.805096,
+   "tip_min_err": 0.16620533946971414,
+   "mean_disp_err_t1": 2.337039211722769,
+   "mean_disp_err_end": 1.5570252080237594,
+   "rel_L2_end": 3.2882947894130026
+  },
+  {
+   "example": "E4",
+   "method": "FEM-T6",
+   "solver": "CalculiX 2.21 implicit CPE6",
+   "mesh": "20x2",
+   "dof": 126,
+   "dt": 0.0025,
+   "wall_s": 11.603101035000236,
+   "tip_hist_relL2": 0.12865551564884092,
+   "tip_min": -8.110597,
+   "tip_min_err": 0.00624877704694316,
+   "mean_disp_err_t1": 0.10438856058782817,
+   "mean_disp_err_end": 0.16077737977345063,
+   "rel_L2_end": 0.3344465706507788
+  },
+  {
+   "example": "E4",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "mesh": "20x2",
+   "dof": 126,
+   "dt": 0.00013875359754684117,
+   "wall_s": 12.781329339999957,
+   "tip_hist_relL2": 0.15352181600381762,
+   "tip_min": -8.082031405016302,
+   "tip_min_err": 0.00974877771883351,
+   "mean_disp_err_t1": 0.07843391474992806,
+   "mean_disp_err_end": 0.17649415215181208,
+   "rel_L2_end": 0.3502161695464639
+  },
+  {
+   "example": "E4",
+   "method": "FEM-T3",
+   "solver": "CalculiX 2.21 implicit CPE3",
+   "mesh": "40x4",
+   "dof": 410,
+   "dt": 0.0025,
+   "wall_s": 74.39177386899973,
+   "tip_hist_relL2": 0.632828273500134,
+   "tip_min": -7.765798,
+   "tip_min_err": 0.04849528836084411,
+   "mean_disp_err_t1": 0.46551569075279076,
+   "mean_disp_err_end": 1.7381145358611632,
+   "rel_L2_end": 3.87039444711155
+  },
+  {
+   "example": "E4",
+   "method": "FEM-T6",
+   "solver": "CalculiX 2.21 implicit CPE6",
+   "mesh": "40x4",
+   "dof": 410,
+   "dt": 0.0025,
+   "wall_s": 111.08315748899986,
+   "tip_hist_relL2": 0.027050115030295682,
+   "tip_min": -8.149882,
+   "tip_min_err": 0.001435380845194952,
+   "mean_disp_err_t1": 0.014949213903927255,
+   "mean_disp_err_end": 0.04601698000926194,
+   "rel_L2_end": 0.08987779448303752
+  },
+  {
+   "example": "E4",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "mesh": "40x4",
+   "dof": 410,
+   "dt": 7.729683171343785e-05,
+   "wall_s": 96.92302491999999,
+   "tip_hist_relL2": 0.04595140231160142,
+   "tip_min": -8.134703116740232,
+   "tip_min_err": 0.0032951741258198256,
+   "mean_disp_err_t1": 0.07014356409398739,
+   "mean_disp_err_end": 0.060965650028546814,
+   "rel_L2_end": 0.13216803361553497
+  }
+ ]
+}
