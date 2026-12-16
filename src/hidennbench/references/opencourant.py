@@ -20,7 +20,14 @@ import numpy as np
 
 
 def home() -> Path:
-    return Path(os.environ.get("OPENCOURANT_HOME", Path.home() / "tools/opencourant/OpenCourant"))
+    """$OPENCOURANT_HOME, else the first existing default install location."""
+    if "OPENCOURANT_HOME" in os.environ:
+        return Path(os.environ["OPENCOURANT_HOME"])
+    for base in (Path.home(), Path("/home/user")):
+        cand = base / "tools/opencourant/OpenCourant"
+        if cand.exists():
+            return cand
+    return Path.home() / "tools/opencourant/OpenCourant"
 
 
 def _env(nt: int) -> dict:

@@ -1,0 +1,17 @@
+{
+ "solver": "OpenCourant latest-20261011 (linux64, starter+engine, 2 OMP threads)",
+ "deck": "e5_taylor_planestrain.k (make_deck.py)",
+ "cycles": 113544,
+ "engine_s": 1585.15,
+ "final_length_mm": 21.573,
+ "max_halfwidth_mm": 12.675,
+ "inhouse_ref": {
+  "final_length_mm": 21.643,
+  "max_halfwidth_mm": 12.56
+ },
+ "diff": {
+  "length_rel": -0.0032343020838146415,
+  "halfwidth_mm": 0.11500000000000021,
+  "spread_rel": 0.01228632478632481
+ }
+}

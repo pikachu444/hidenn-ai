@@ -1,0 +1,118 @@
+{
+ "mesh": {
+  "nodes": 518,
+  "tets": 2006,
+  "tet10_nodes": 3363,
+  "free_dofs": 9822
+ },
+ "params": [
+  {
+   "name": "die_half_width",
+   "lo": 3.0,
+   "hi": 6.0,
+   "n": 2,
+   "geometric": true
+  },
+  {
+   "name": "mold_cap",
+   "lo": 0.2,
+   "hi": 0.6,
+   "n": 2,
+   "geometric": true
+  },
+  {
+   "name": "E_sub",
+   "lo": 15000.0,
+   "hi": 35000.0,
+   "n": 2,
+   "geometric": false
+  },
+  {
+   "name": "alpha_sub",
+   "lo": 1.2e-05,
+   "hi": 1.8e-05,
+   "n": 2,
+   "geometric": false
+  },
+  {
+   "name": "E_mold",
+   "lo": 10000.0,
+   "hi": 30000.0,
+   "n": 2,
+   "geometric": false
+  },
+  {
+   "name": "alpha_mold",
+   "lo": 6e-06,
+   "hi": 1.4e-05,
+   "n": 2,
+   "geometric": false
+  }
+ ],
+ "full_solve_s": 0.9785825416666682,
+ "splu_factor_s": 0.5010450999999989,
+ "warpage_um_range": [
+  -118.86669277532371,
+  -11.351126229566738
+ ],
+ "td": {
+  "tabulate_s": 2.7399751079999817,
+  "n_geometries": 4,
+  "curve": [
+   {
+    "rel_l2_mean": 0.5159832709464977,
+    "rel_l2_max": 0.8530799624640197,
+    "warp_abs_um_mean": 48.97557518361804,
+    "warp_rel_max": 0.8960186593404993,
+    "galerkin_rel_l2_mean": 0.5187166776951831,
+    "galerkin_rel_l2_max": 0.8525259361159033,
+    "galerkin_warp_abs_um_mean": 48.75520921964266,
+    "galerkin_warp_rel_max": 0.8954916360047979,
+    "modes": 1,
+    "offline_s": 3.0587948369999935,
+    "spatial_solves": 4,
+    "online_ms": 0.05323000000127346
+   },
+   {
+    "rel_l2_mean": 0.5234262199096773,
+    "rel_l2_max": 0.879329936989228,
+    "warp_abs_um_mean": 49.04815592853958,
+    "warp_rel_max": 0.8967032974147296,
+    "galerkin_rel_l2_mean": 0.5269353639087772,
+    "galerkin_rel_l2_max": 0.874361049324428,
+    "galerkin_warp_abs_um_mean": 48.76115953887273,
+    "galerkin_warp_rel_max": 0.8946754087000877,
+    "modes": 2,
+    "offline_s": 3.9582014249999986,
+    "spatial_solves": 14,
+    "online_ms": 0.04586833333064533
+   },
+   {
+    "rel_l2_mean": 0.5816540223920873,
+    "rel_l2_max": 0.8367459947449782,
+    "warp_abs_um_mean": 50.74487796090888,
+    "warp_rel_max": 0.8588054803589108,
+    "galerkin_rel_l2_mean": 0.6203314427495741,
+    "galerkin_rel_l2_max": 0.8495080157977363,
+    "galerkin_warp_abs_um_mean": 53.231848169151995,
+    "galerkin_warp_rel_max": 1.2095717364912977,
+    "modes": 3,
+    "offline_s": 5.250912690999996,
+    "spatial_solves": 24,
+    "online_ms": 0.04798833333552466
+   }
+  ]
+ },
+ "pod_rbf": [
+  {
+   "rel_l2_mean": 0.5452021581263086,
+   "rel_l2_max": 0.8801859977173395,
+   "warp_abs_um_mean": 10.73991548977408,
+   "warp_rel_max": 0.40114990197739436,
+   "N": 8,
+   "rank": 1,
+   "offline_s": 7.869617349000038,
+   "online_ms": 0.05036566667134442
+  }
+ ]
+}

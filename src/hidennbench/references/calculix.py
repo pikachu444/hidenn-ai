@@ -18,8 +18,14 @@ from pathlib import Path
 import numpy as np
 
 
-def write_inp(path, nodes, elems, etype, E, nu, fixed: dict, loads: np.ndarray | None = None):
-    """fixed: {component: node indices (0-based)}; loads: (n_nodes, 3)."""
+def write_inp(path, nodes, elems, etype, E, nu, fixed: dict, loads: np.ndarray | None = None,
+              materials: list | None = None, dT: float | None = None):
+    """fixed: {component: node indices (0-based)}; loads: (n_nodes, 3).
+
+    materials: optional list of (name, element indices, E, nu, alpha) for
+    multi-material models (then E and nu are ignored). dT: uniform temperature
+    change applied in the step (thermal expansion from a 0 initial temperature).
+    """
     L = ["*HEADING", "hidennbench reference", "*NODE, NSET=NALL"]
     L += [f"{i + 1}, {x:.12e}, {y:.12e}, {z:.12e}" for i, (x, y, z) in enumerate(nodes)]
     L.append(f"*ELEMENT, TYPE={etype}, ELSET=EALL")
@@ -27,13 +33,26 @@ def write_inp(path, nodes, elems, etype, E, nu, fixed: dict, loads: np.ndarray |
         ids = [str(v + 1) for v in e]
         rows = [ids[i:i + 15] for i in range(0, len(ids), 15)]
         L.append(f"{k + 1}, " + ",\n".join(", ".join(r) for r in rows))
-    L += ["*MATERIAL, NAME=M", "*ELASTIC", f"{E:.12e}, {nu:.12e}", "*SOLID SECTION, ELSET=EALL, MATERIAL=M"]
+    if materials is None:
+        materials = [("M", np.arange(len(elems)), E, nu, 0.0)]
+    for name, ids, Em, num, alpha in materials:
+        ids = np.asarray(ids) + 1
+        L.append(f"*ELSET, ELSET=E{name}")
+        L += [", ".join(map(str, ids[i:i + 16])) for i in range(0, len(ids), 16)]
+        L += [f"*MATERIAL, NAME={name}", "*ELASTIC", f"{Em:.12e}, {num:.12e}"]
+        if alpha:
+            L += ["*EXPANSION", f"{alpha:.12e}"]
+        L.append(f"*SOLID SECTION, ELSET=E{name}, MATERIAL={name}")
+    if dT is not None:
+        L += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", "NALL, 0."]
     for c, ids in fixed.items():
         L.append(f"*NSET, NSET=FIX{c}")
         ids = np.asarray(ids) + 1
         L += [", ".join(map(str, ids[i:i + 16])) for i in range(0, len(ids), 16)]
     L += ["*STEP", "*STATIC", "*BOUNDARY"]
     L += [f"FIX{c}, {c + 1}, {c + 1}, 0." for c in fixed]
+    if dT is not None:
+        L += ["*TEMPERATURE", f"NALL, {dT:.12e}"]
     if loads is not None:
         L.append("*CLOAD")
         for i, f in enumerate(loads):
@@ -63,10 +82,10 @@ def read_dat_displacements(path, n_nodes) -> np.ndarray:
     return u
 
 
-def solve(workdir, nodes, elems, etype, E, nu, fixed, loads, nt: int = 2):
+def solve(workdir, nodes, elems, etype, E, nu, fixed, loads, nt: int = 2, materials=None, dT=None):
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
-    write_inp(workdir / "job.inp", nodes, elems, etype, E, nu, fixed, loads)
+    write_inp(workdir / "job.inp", nodes, elems, etype, E, nu, fixed, loads, materials, dT)
     ccx = shutil.which("ccx")
     t0 = time.perf_counter()
     subprocess.run([ccx, "-i", "job"], cwd=workdir, check=True, stdout=open(workdir / "ccx.log", "w"),
