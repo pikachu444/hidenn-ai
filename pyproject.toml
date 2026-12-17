@@ -7,7 +7,7 @@ name = "hidennbench"
 version = "0.1.0"
 description = "Readable re-implementation of HiDeNN-family data-free solvers (HiDeNN, C-HiDeNN, INN/TD) compared with FEM"
 requires-python = ">=3.10"
-dependencies = ["jax>=0.4", "numpy", "scipy", "matplotlib", "optax"]
+dependencies = ["markdown-it-py", "jax>=0.4", "numpy", "scipy", "matplotlib", "optax"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

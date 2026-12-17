@@ -1,0 +1,14 @@
+{
+  "model": "transolver",
+  "seed": 1712,
+  "steps": 200,
+  "train_s": 225.88203053106554,
+  "parameters": 6003141,
+  "best_step": 190,
+  "val_mean": 0.06160438753502169,
+  "test_mean": 0.051973374834118305,
+  "test_max": 0.11448721133981059,
+  "median_ms": 41.18151351576671,
+  "linear_test_mean": 5.147802861959041e-16,
+  "torch": "2.15.0+cpu"
+}

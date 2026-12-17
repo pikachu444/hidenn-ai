@@ -1,0 +1,27 @@
+{
+  "history": [
+    {
+      "depth_mm": 0.25,
+      "reaction_N": 35.71383719999999,
+      "peeq_max": 0.0
+    },
+    {
+      "depth_mm": 0.5,
+      "reaction_N": 71.42272680000002,
+      "peeq_max": 0.002781555
+    },
+    {
+      "depth_mm": 0.75,
+      "reaction_N": 106.65148699999997,
+      "peeq_max": 0.008062487
+    },
+    {
+      "depth_mm": 1.0,
+      "reaction_N": 137.44358169999998,
+      "peeq_max": 0.01347349
+    }
+  ],
+  "dof": 7536,
+  "patch_nodes": 24,
+  "wall_s": 1.0154638569802046
+}

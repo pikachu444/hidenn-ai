@@ -1,0 +1,14 @@
+{
+  "model": "crashtral",
+  "seed": 1712,
+  "steps": 200,
+  "train_s": 22.229363162070513,
+  "parameters": 5027081,
+  "best_step": 200,
+  "val_mean": 0.051037923850627755,
+  "test_mean": 0.038070054618835864,
+  "test_max": 0.07375427556488906,
+  "median_ms": 9.6993149491027,
+  "linear_test_mean": 5.147802861959041e-16,
+  "torch": "2.15.0+cpu"
+}

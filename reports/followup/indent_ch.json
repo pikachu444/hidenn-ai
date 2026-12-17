@@ -1,0 +1,36 @@
+{
+  "history": [
+    {
+      "depth_mm": 0.25,
+      "reaction_N": 15.371522033246961,
+      "peeq_max": 0.0,
+      "residual_over_reaction": 8.610786597939684e-11,
+      "iterations": 1
+    },
+    {
+      "depth_mm": 0.5,
+      "reaction_N": 30.743044066582478,
+      "peeq_max": 0.0,
+      "residual_over_reaction": 8.52644336143084e-11,
+      "iterations": 1
+    },
+    {
+      "depth_mm": 0.75,
+      "reaction_N": 45.93695928745508,
+      "peeq_max": 0.0022588203763443623,
+      "residual_over_reaction": 1.4673729280003636e-10,
+      "iterations": 10
+    },
+    {
+      "depth_mm": 1.0,
+      "reaction_N": 59.93619545701502,
+      "peeq_max": 0.007175542593594202,
+      "residual_over_reaction": 1.5148780978259724e-10,
+      "iterations": 16
+    }
+  ],
+  "dof": 7536,
+  "patch_nodes": 24,
+  "wall_s": 89.85870700306259,
+  "setup_s": 85.66498937597498
+}
