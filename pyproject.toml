@@ -11,3 +11,6 @@ dependencies = ["jax>=0.4", "numpy", "scipy", "matplotlib", "optax"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"hidennbench.solvers" = ["neo3d.c"]

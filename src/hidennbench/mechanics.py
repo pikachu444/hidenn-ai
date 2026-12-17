@@ -158,7 +158,7 @@ class Discretization:
             return self.tangent(np.zeros((self.interp.n_nodes, self.dim)))
         return self._assemble_from_D(self.elastic_D(E, nu).reshape(-1, self.dim ** 2, self.dim ** 2))
 
-    def _linear_chidenn_3d(self) -> sp.csr_matrix:
+    def _linear_chidenn_3d(self, blocks=None) -> sp.csr_matrix:
         """Accumulate 3x3 nodal blocks of the integrated gradient outer product.
 
         For constant isotropic elasticity and G_ab = integral grad(Na) grad(Nb)^T,
@@ -167,17 +167,19 @@ class Discretization:
         """
         shape = (self.n_dof, self.n_dof)
         G = sp.bsr_matrix(shape, blocksize=(3, 3))
-        for idx, grad, weights in self.interp.gradient_blocks(self.quad_degree):
+        if blocks is None:
+            blocks = self.interp.gradient_blocks(self.quad_degree)
+        for idx, grad, weights in blocks:
             ne, size = idx.shape
             g = grad.reshape(ne, self.nqe, 3 * size)
             gram = g.swapaxes(1, 2) @ (g * (weights * self.t)[..., None])
-            blocks = gram.reshape(ne, size, 3, size, 3).swapaxes(2, 3)
+            element_blocks = gram.reshape(ne, size, 3, size, 3).swapaxes(2, 3)
             # Each element contributes one block row for every supporting node.
             order = np.argsort(idx.ravel(), kind="stable")
             counts = np.bincount(idx.ravel(), minlength=self.interp.n_nodes)
             indptr = np.r_[0, counts.cumsum() * size]
             indices = idx[order // size].ravel()
-            data = blocks[order // size, order % size].reshape(-1, 3, 3)
+            data = element_blocks[order // size, order % size].reshape(-1, 3, 3)
             local = sp.bsr_matrix((data, indices, indptr), shape=shape)
             local.sum_duplicates()
             G = G + local
