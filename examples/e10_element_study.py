@@ -9,8 +9,8 @@ the structured block grid (ChipPackage.hex_mesh). QoI: warpage = uz(corner)
 
 Same housing, supports (screw holes fixed) and press loads (1 MPa on the
 centre disc and on the disc near the camera opening, bottom face) as E9 at
-the nominal design. The press-disc outlines are mesh lines on every mesh, so
-all models carry exactly the same load.
+the nominal design. The press-disc outlines are mesh lines. All meshes use
+the same pressure, but discretizing the circles can change the total force.
 
   * tetrahedra: free gmsh meshes, C3D4 (TET4) and C3D10 (TET10)
   * hexahedra: all-hex layered meshes (hidennbench.hexmesh), C3D8 (full
@@ -26,6 +26,7 @@ field error at the vertices against the reference.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +39,7 @@ from hidennbench.products.housing import Housing
 from hidennbench.references import calculix
 
 OUT = Path(__file__).resolve().parents[1] / "reports" / "e10"
-WORK = Path("/tmp/ccx_e10")
+WORK = Path(os.environ.get("HIDENN_WORK_DIR", "/tmp")) / "ccx_e10"
 S = Housing()
 E, P1, P2 = S.E_nom, 1.0, 1.0
 

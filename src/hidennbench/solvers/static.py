@@ -40,10 +40,14 @@ def _partition(n_dof: int, fixed: np.ndarray):
 
 
 def solve_linear(disc: Discretization, bc: Dirichlet, f_ext: np.ndarray,
-                 nitsche: list | None = None) -> StaticResult:
-    """Linear solve. ``nitsche``: list of (edges, comp, g_fn) imposed weakly."""
+                 nitsche: list | None = None, *, stiffness: sp.csr_matrix | None = None) -> StaticResult:
+    """Solve with optional weak constraints (edges, comp, g_fn).
+
+    Pass the unmodified stiffness of this discretization to reuse an assembly.
+    Boundary conditions and Nitsche terms are applied here.
+    """
     t0 = time.perf_counter()
-    K = disc.linear_stiffness()
+    K = disc.linear_stiffness() if stiffness is None else stiffness
     f_ext = np.array(f_ext, dtype=float)
     for edges, comp, g_fn in (nitsche or []):
         KN, fN = disc.nitsche(edges, comp, g_fn)

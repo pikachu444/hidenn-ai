@@ -72,3 +72,17 @@ def test_chidenn_patch_3d_nitsche(box, s, a, support):
     u = _solve(it, nitsche=True)
     err = np.abs(u - it.nodes @ A.T).max() / np.abs(A).max()
     assert err < 1e-4
+
+
+def test_chidenn_streamed_stiffness(box):
+    """Compare against the original JAX tangent and padded quadrature assembly."""
+    it = CHiDeNN(box, s=1, p=2, a=2.5, support="patch")
+    disc = Discretization(it, LinearElastic(2400., 0.38), quad_degree=2, thickness=1.7)
+    fast = disc.linear_stiffness()
+    assert fast.dtype == np.float64
+    assert "qd" not in vars(disc)
+    exact = disc.tangent(np.zeros_like(box.nodes))
+    np.testing.assert_allclose(fast.toarray(), exact.toarray(), rtol=2e-11, atol=1e-9)
+    np.testing.assert_allclose(fast.toarray(), fast.T.toarray(), rtol=2e-11, atol=1e-9)
+    u = box.nodes @ A.T
+    np.testing.assert_allclose(fast @ u.ravel(), disc.internal_force(u).ravel(), rtol=1e-9, atol=1e-9)

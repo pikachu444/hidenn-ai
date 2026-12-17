@@ -9,6 +9,7 @@ interpolation alone.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import jax
 import jax.numpy as jnp
@@ -16,6 +17,9 @@ import numpy as np
 import scipy.sparse as sp
 
 from .interp.base import Interpolant, PointData
+from .interp.chidenn import CHiDeNN
+from .materials import LinearElastic, lame
+from .simplex import simplex_rule
 
 jax.config.update("jax_enable_x64", True)
 
@@ -50,18 +54,40 @@ class Discretization:
         self.mesh = interp.mesh
         self.mat = material
         self.t = thickness
-        self.qd: PointData = interp.quadrature(quad_degree)
-        self.nqe = len(self.qd.w) // self.mesh.n_elems     # points per element
+        self.quad_degree = quad_degree
+        self._stream_linear = (self.mesh.dim == 3 and type(interp) is CHiDeNN
+                               and type(material) is LinearElastic)
+        if self._stream_linear:
+            self.nqe = len(simplex_rule(self.mesh.dim, quad_degree)[1])
+        else:
+            self.nqe = len(self.qd.w) // self.mesh.n_elems
         self.dim = self.mesh.dim
         self.n_dof = self.dim * self.interp.n_nodes
-        self._idx = jnp.asarray(self.qd.idx)
-        self._dN = jnp.asarray(self.qd.dN)
-        self._w = jnp.asarray(self.qd.w * thickness)
         if getattr(material, "hyperelastic", False):
             self._energy = jax.jit(self._energy_impl)
             self._force = jax.jit(jax.grad(self._energy_impl))
             self._dpsi = jax.jit(jax.vmap(jax.grad(material.psi)))
             self._d2psi = jax.jit(jax.vmap(jax.hessian(material.psi)))
+
+    @cached_property
+    def qd(self) -> PointData:
+        # Streaming linear solves need neither global point data nor a device copy.
+        return self.interp.quadrature(self.quad_degree)
+
+    @cached_property
+    def _idx(self):
+        with jax.ensure_compile_time_eval():
+            return jnp.asarray(self.qd.idx)
+
+    @cached_property
+    def _dN(self):
+        with jax.ensure_compile_time_eval():
+            return jnp.asarray(self.qd.dN)
+
+    @cached_property
+    def _w(self):
+        with jax.ensure_compile_time_eval():
+            return jnp.asarray(self.qd.w * self.t)
 
     # -------------------------------------------------------------- kinematics
     def deformation_gradient(self, u):
@@ -126,9 +152,43 @@ class Discretization:
         """Small-strain stiffness. With per-element arrays ``E`` and ``nu`` the
         isotropic elasticity tensor varies by element (multi-material models,
         3D or plane strain); otherwise the discretization's material is used."""
+        if E is None and self._stream_linear:
+            return self._linear_chidenn_3d()
         if E is None:
             return self.tangent(np.zeros((self.interp.n_nodes, self.dim)))
         return self._assemble_from_D(self.elastic_D(E, nu).reshape(-1, self.dim ** 2, self.dim ** 2))
+
+    def _linear_chidenn_3d(self) -> sp.csr_matrix:
+        """Accumulate 3x3 nodal blocks of the integrated gradient outer product.
+
+        For constant isotropic elasticity and G_ab = integral grad(Na) grad(Nb)^T,
+        K_ab = lambda G_ab + mu G_ab^T + mu trace(G_ab) I. Apply this map once
+        after assembly, avoiding the zero-filled B tensor and duplicate DOF indices.
+        """
+        shape = (self.n_dof, self.n_dof)
+        G = sp.bsr_matrix(shape, blocksize=(3, 3))
+        for idx, grad, weights in self.interp.gradient_blocks(self.quad_degree):
+            ne, size = idx.shape
+            g = grad.reshape(ne, self.nqe, 3 * size)
+            gram = g.swapaxes(1, 2) @ (g * (weights * self.t)[..., None])
+            blocks = gram.reshape(ne, size, 3, size, 3).swapaxes(2, 3)
+            # Each element contributes one block row for every supporting node.
+            order = np.argsort(idx.ravel(), kind="stable")
+            counts = np.bincount(idx.ravel(), minlength=self.interp.n_nodes)
+            indptr = np.r_[0, counts.cumsum() * size]
+            indices = idx[order // size].ravel()
+            data = blocks[order // size, order % size].reshape(-1, 3, 3)
+            local = sp.bsr_matrix((data, indices, indptr), shape=shape)
+            local.sum_duplicates()
+            G = G + local
+        lam, mu = lame(self.mat.E, self.mat.nu)
+        blocks = G.data
+        diag = np.arange(3)
+        K = lam * blocks + mu * blocks.swapaxes(1, 2)
+        K[:, diag, diag] += mu * np.trace(blocks, axis1=1, axis2=2)[:, None]
+        result = sp.bsr_matrix((K, G.indices, G.indptr), shape=shape).tocsr()
+        result.eliminate_zeros()
+        return result
 
     def elastic_D(self, E, nu) -> np.ndarray:
         """Per-quadrature-point isotropic tensor C_ijkl (q, d, d, d, d) from per-element E, nu."""

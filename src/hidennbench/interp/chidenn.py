@@ -45,7 +45,7 @@ from __future__ import annotations
 import numpy as np
 import scipy.sparse as sp
 
-from ..simplex import bary_gradients, monomials
+from ..simplex import bary_gradients, monomials, simplex_rule
 from .base import Interpolant, PointData
 
 
@@ -170,26 +170,66 @@ class CHiDeNN(Interpolant):
                 self.pos[ei, k, :len(pv)] = np.searchsorted(u, pv)
 
     # ------------------------------------------------------------------
-    def _rpi(self, node: np.ndarray, x: np.ndarray):
-        """W^i(x) and grad for vertex ``node`` (n,) at points x (n,d)."""
-        y = self.mesh.nodes[self.patch[node]]                # (n,P,d)
-        mask = self.pmask[node]
-        rho = self.rho[node][:, None]
-        diff = x[:, None, :] - y                             # (n,P,d)
+    def _rpi(self, node: np.ndarray, x: np.ndarray, width: int):
+        """Evaluate each vertex patch at a group of points x (batch, nq, dim)."""
+        y = self.mesh.nodes[self.patch[node, :width]]
+        mask = self.pmask[node, None, :width]
+        rho = self.rho[node, None, None]
+        diff = x[:, :, None, :] - y[:, None, :, :]
         dist = np.linalg.norm(diff, axis=-1)
         phi, dphi = _cubic_spline(dist / rho)
         phi = np.where(mask, phi, 0.0)
         safe = np.where(dist > 1e-14, dist, 1.0)
         dr = np.where(mask[..., None] & (dist[..., None] > 1e-14),
-                      (dphi / rho / safe)[..., None] * diff, 0.0)   # (n,P,d)
-        c = self.mesh.nodes[node]
-        hr = self.radius[node][:, None]
-        pp, pg = monomials((x - c) / hr, self.p)            # (n,k), (n,k,d)
-        A = self.A[node]                                     # (n,P+k,P)
-        W = np.einsum("nr,nrj->nj", np.concatenate([phi, pp], 1), A)
-        dW = np.stack([np.einsum("nr,nrj->nj", np.concatenate([dr[..., k], pg[..., k] / hr], 1), A)
-                       for k in range(x.shape[1])], -1)
-        return W, dW
+                      (dphi / rho / safe)[..., None] * diff, 0.0)
+        hr = self.radius[node, None, None]
+        pp, pg = monomials((x - self.mesh.nodes[node, None]) / hr, self.p)
+
+        # Single-point calls also cover facet loads and all 2D problems.
+        # Retain their original summation order, including on empty point sets.
+        if x.shape[1] == 1 and width == self.pmax:
+            A = self.A[node]
+            W = np.einsum("nr,nrj->nj", np.concatenate([phi[:, 0], pp[:, 0]], 1), A)
+            dW = np.stack([np.einsum("nr,nrj->nj", np.concatenate(
+                [dr[:, 0, :, k], pg[:, 0, :, k] / hr[:, 0]], 1), A) for k in range(self.dim)], -1)
+            return W[:, None], dW[:, None]
+        # Drop unused kernel slots, retaining the polynomial rows at the end.
+        A = np.concatenate((self.A[node, :width, :width], self.A[node, self.pmax:, :width]), axis=1)
+        values = np.concatenate((phi, pp), axis=2)
+        grads = np.concatenate((dr, pg / hr[..., None]), axis=2)
+        W = values @ A
+        b, q, _, d = grads.shape
+        dW = grads.swapaxes(2, 3).reshape(b, q * d, -1) @ A
+        return W, dW.reshape(b, q, d, width).swapaxes(2, 3)
+
+    def gradient_blocks(self, degree: int):
+        """Stream element gradients for linear assembly without global quadrature padding."""
+        bary, weights = simplex_rule(self.dim, degree)
+        volumes = np.abs(self.mesh.signed_volumes())
+        sizes = self.umask.sum(axis=1)
+        patches = self.pmask.sum(axis=1)
+        # Largest first. Limit both the element Gram matrices and the RPI work arrays.
+        order = np.argsort(-sizes, kind="stable")
+        start = 0
+        while start < len(order):
+            size = sizes[order[start]]
+            count = max(1, min(4096 // len(weights), 500_000 // (size * size)))
+            elem = order[start:start + count]
+            start += count
+            conn = self.mesh.elems[elem]
+            xv = self.nodes[conn]
+            x = np.einsum("qk,ekd->eqd", bary, xv)
+            dL = bary_gradients(xv)
+            dN = np.zeros((len(elem), size, len(weights), self.dim))
+            for k, nodes in enumerate(conn.T):
+                width = patches[nodes].max()
+                W, dW = self._rpi(nodes, x, width)
+                # Slots are unique within a vertex patch after excluding padding.
+                e, j = np.nonzero(self.pmask[nodes, :width])
+                slot = self.pos[elem[e], k, j]
+                dN[e, slot] += (dL[e, k, None, :] * W[e, :, j, None]
+                                + bary[None, :, k, None] * dW[e, :, j])
+            yield self.union[elem, :size], dN.swapaxes(1, 2), volumes[elem, None] * weights
 
     def evaluate(self, elem: np.ndarray, bary: np.ndarray) -> PointData:
         m = self.mesh
@@ -203,7 +243,8 @@ class CHiDeNN(Interpolant):
         dN = np.zeros((n, self.smax, d))
         rows = np.arange(n)[:, None]
         for k in range(d + 1):
-            W, dW = self._rpi(conn[:, k], x)
+            W, dW = self._rpi(conn[:, k], x[:, None], self.pmax)
+            W, dW = W[:, 0], dW[:, 0]
             slots = self.pos[elem, k]                        # (n,P)
             L = bary[:, k][:, None]
             np.add.at(N, (rows, slots), L * W)
