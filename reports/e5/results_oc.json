@@ -1,0 +1,75 @@
+{
+ "reference": "OpenCourant latest-20261011, 1-layer hex plane strain, 32 x 324 cells",
+ "ref": {
+  "final_length": 21.572499656677245,
+  "max_halfwidth": 12.675470352172852,
+  "wall_s": 1054.295546100002,
+  "ep_max": 4.436389923095703
+ },
+ "rows": [
+  {
+   "example": "E5",
+   "method": "FEM-HEX8",
+   "solver": "OpenCourant (1-layer hex, ELFORM 2)",
+   "mesh": "4x40",
+   "dof": 410,
+   "wall_s": 13.824510500002361,
+   "mean_disp_err": 0.6840912209564571,
+   "max_disp_err": 3.1571825459972125,
+   "rel_L2": 0.08605761906580019,
+   "final_length": 22.053400421142577,
+   "max_halfwidth": 12.95642967224121,
+   "length_err": 0.044414754026020443,
+   "spread_err": 0.029651226759833713,
+   "ep_max": 2.8292999267578125
+  },
+  {
+   "example": "E5",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "mesh": "4x40",
+   "dof": 410,
+   "wall_s": 36.376034222999806,
+   "mean_disp_err": 1.2319909831169833,
+   "max_disp_err": 4.049911771169073,
+   "rel_L2": 0.14658027959159783,
+   "final_length": 22.476945600667737,
+   "max_halfwidth": 12.338167757812553,
+   "length_err": 0.08353229418720431,
+   "spread_err": 0.03559745129516984,
+   "ep_max": 2.987662029760378
+  },
+  {
+   "example": "E5",
+   "method": "FEM-HEX8",
+   "solver": "OpenCourant (1-layer hex, ELFORM 2)",
+   "mesh": "8x81",
+   "dof": 1476,
+   "wall_s": 21.161294599998655,
+   "mean_disp_err": 0.4110490964281124,
+   "max_disp_err": 1.568810660547518,
+   "rel_L2": 0.05064713972077328,
+   "final_length": 21.827599906921385,
+   "max_halfwidth": 12.949990463256835,
+   "length_err": 0.023560401030276505,
+   "spread_err": 0.028971660601632563,
+   "ep_max": 3.3171401023864746
+  },
+  {
+   "example": "E5",
+   "method": "CH_1_2_2.5",
+   "solver": "in-house C-HiDeNN explicit",
+   "mesh": "8x81",
+   "dof": 1476,
+   "wall_s": 812.6770237479996,
+   "mean_disp_err": 0.8385068663918125,
+   "max_disp_err": 3.114373181499696,
+   "rel_L2": 0.10283194819136535,
+   "final_length": 22.111330317877794,
+   "max_halfwidth": 12.829627792923297,
+   "length_err": 0.04976500984669491,
+   "spread_err": 0.016269106969987533,
+   "ep_max": 3.6934421802217394
+  }
+ ]
+}
