@@ -14,6 +14,7 @@ reports/e7/CH_*.npz and scored against the OpenCourant reference.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +29,7 @@ import e7_ring_crush as e7
 DZ = 0.1
 MAT = J2(200e3, 0.3, 300.0, 1000.0, 7.85e-9)          # same as e7.MAT
 OUT = Path(__file__).resolve().parents[1] / "reports" / "e7"
-WORK = Path("/tmp/oc_e7")
+WORK = Path(os.environ.get("HIDENN_WORK_DIR", "/tmp")) / "oc_e7"
 
 
 def ring(n_r):

@@ -15,6 +15,7 @@ reports/e6/CH_*.npz and scored against the OpenCourant reference.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +31,7 @@ DZ = 0.1
 STEEL = J2(200e3, 0.3, 500.0, 1000.0, 7.85e-9)        # same as e6.STEEL
 ALU = J2(70e3, 0.33, 150.0, 300.0, 2.7e-9)            # same as e6.ALU
 OUT = Path(__file__).resolve().parents[1] / "reports" / "e6"
-WORK = Path("/tmp/oc_e6")
+WORK = Path(os.environ.get("HIDENN_WORK_DIR", "/tmp")) / "oc_e6"
 
 
 def run(h):

@@ -13,6 +13,7 @@ reports/e5/CH_*.npz and scored against the OpenCourant reference.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -27,7 +28,8 @@ import e5_taylor_impact as e5
 DZ = 0.1
 MAT = J2(117e3, 0.35, 400.0, 100.0, 8.93e-9)          # same as e5.MAT
 OUT = Path(__file__).resolve().parents[1] / "reports" / "e5"
-WORK = Path("/tmp/oc_e5b")
+WORK = Path(os.environ.get("HIDENN_WORK_DIR", "/tmp")) / "oc_e5b"
+TIMEOUT = float(os.environ.get("HIDENN_E5_TIMEOUT_S", 4 * 3600)) or None  # 0 disables the timeout
 
 
 def run(nx, ny):
@@ -38,7 +40,7 @@ def run(nx, ny):
     M.fix(p, np.where(np.abs(m.nodes[:, 0]) < 1e-9)[0], "x")
     M.velocity(p, (0.0, -e5.V0))
     M.rigid_wall((0.0, 0.0), (0.0, 1.0))
-    r = M.run(WORK / f"{nx}x{ny}", nt=2, timeout=4 * 3600)
+    r = M.run(WORK / f"{nx}x{ny}", nt=2, timeout=TIMEOUT)
     assert r.ok
     _, (U,) = M.frames(r)
     ep = M.plastic_strain(r)[0]
