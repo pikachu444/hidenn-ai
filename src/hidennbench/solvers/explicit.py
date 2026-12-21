@@ -1,6 +1,6 @@
 """Explicit central-difference dynamics for one or several parts with contact.
 
-Same scheme as LS-DYNA / OpenRadioss explicit: lumped mass, half-step
+Same scheme as LS-DYNA / OpenCourant explicit: lumped mass, half-step
 velocities, critical time step from the highest eigenfrequency. The 2026
 C-HiDeNN nonlinear paper (Liu Y. et al., Eng. Comput.) also uses central
 differences, so the comparison is like-for-like.
@@ -167,7 +167,7 @@ class ExplicitSolver:
             return state, reac[-1], e_int[-1]
 
         # the stable step shrinks as elements are crushed (h smaller, as in
-        # LS-DYNA/OpenRadioss): rescale the initial eigenvalue-based step by the
+        # LS-DYNA/OpenCourant): rescale the initial eigenvalue-based step by the
         # smallest current element altitude, checked once per output frame
         elems = [(p.disc.mesh.elems + o) for p, o in zip(self.parts, self.offsets[:-1])]
         elems = np.concatenate(elems)

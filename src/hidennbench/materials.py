@@ -102,7 +102,7 @@ class J2Plasticity:
     strain via a 3x3 F with F33 = 1. History per material point: the elastic
     left Cauchy-Green tensor ``be`` (3x3) and the equivalent plastic strain.
     Returns the first Piola-Kirchhoff stress (2x2 in-plane block).
-    This is the same family of model as LS-DYNA *MAT_024 / OpenRadioss LAW36
+    This is the same family of model as LS-DYNA *MAT_024 / OpenCourant LAW36
     with a bilinear curve, which is what the crash references use.
     """
 

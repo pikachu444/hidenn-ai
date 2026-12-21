@@ -1,4 +1,4 @@
-"""Run OpenCourant (community continuation of OpenRadioss, https://opencourant.org)
+"""Run OpenCourant (https://opencourant.org)
 on an LS-DYNA keyword or Radioss deck and read the results.
 
 The Linux release (``OpenCourant_linux64.zip`` from opencourant.org/downloads)
