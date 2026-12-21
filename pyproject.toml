@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hidenn-ai"
+version = "0.1.0"
+description = "Readable re-implementation of HiDeNN-family data-free solvers (HiDeNN, C-HiDeNN, INN/TD) compared with FEM"
+requires-python = ">=3.10"
+dependencies = ["markdown-it-py", "jax>=0.4", "numpy", "scipy>=1.14", "matplotlib", "optax", "torch>=2.2", "zarr>=2.16"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"hidennbench.solvers" = ["neo3d.c", "*.cpp"]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "meshio", "gmsh; platform_machine != 'aarch64'"]
+mesh = ["gmsh; platform_machine != 'aarch64'", "meshio"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "src/hidennbench/checks"]
