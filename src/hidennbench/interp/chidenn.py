@@ -202,8 +202,8 @@ class CHiDeNN(Interpolant):
         dW = grads.swapaxes(2, 3).reshape(b, q * d, -1) @ A
         return W, dW.reshape(b, q, d, width).swapaxes(2, 3)
 
-    def gradient_blocks(self, degree: int):
-        """Stream element gradients for linear assembly without global quadrature padding."""
+    def gradient_blocks(self, degree: int, *, with_elements: bool = False):
+        """Stream gradients, optionally including element IDs for heterogeneous loads."""
         bary, weights = simplex_rule(self.dim, degree)
         volumes = np.abs(self.mesh.signed_volumes())
         sizes = self.umask.sum(axis=1)
@@ -229,7 +229,8 @@ class CHiDeNN(Interpolant):
                 slot = self.pos[elem[e], k, j]
                 dN[e, slot] += (dL[e, k, None, :] * W[e, :, j, None]
                                 + bary[None, :, k, None] * dW[e, :, j])
-            yield self.union[elem, :size], dN.swapaxes(1, 2), volumes[elem, None] * weights
+            block = self.union[elem, :size], dN.swapaxes(1, 2), volumes[elem, None] * weights
+            yield (elem, *block) if with_elements else block
 
     def evaluate(self, elem: np.ndarray, bary: np.ndarray) -> PointData:
         m = self.mesh
