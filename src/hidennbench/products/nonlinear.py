@@ -242,3 +242,44 @@ def pressure_body(it, x, cells, free, conn, pressures, E, nu):
     return PressureBody(
         G, trace, dv, surface, E * nu / ((1 + nu) * (1 - 2 * nu)), E / (2 * (1 + nu))
     )
+
+
+def thermal_solution(it, x, cells, free, lam, mu, thermal, degree=2):
+    """Linear thermal expansion with separate boundary lifts for x, y and z."""
+    rule = simplex_rule(3, degree)
+    trace, edges = edge_trace(it, x, cells)
+    grad, dv = volume(it, cells, rule)
+    # Split by displacement component. Each component has its own symmetry set.
+    reduced = [
+        constrained(trace, edges, grad, it, cells, rule[0], mask) for mask in free.T
+    ]
+    L, M, T = [
+        np.repeat(np.asarray(v).reshape(-1), len(rule[1])) for v in (lam, mu, thermal)
+    ]
+    if not len(L) == len(M) == len(T) == len(dv):
+        raise ValueError("one property per element")
+    stress = dv * (3 * L + 2 * M) * T
+    gradients = [[g[j::3] for j in range(3)] for _, g in reduced]
+    force = np.concatenate([gradients[i][i].T @ stress for i in range(3)])
+    blocks = [[None] * 3 for _ in range(3)]
+    for i, A in enumerate(gradients):
+        for j in range(i, 3):
+            B = gradients[j]
+            block = A[i].T @ B[j].multiply((dv * L)[:, None]) + A[j].T @ B[i].multiply(
+                (dv * M)[:, None]
+            )
+            if i == j:
+                for g in A:
+                    block += g.T @ g.multiply((dv * M)[:, None])
+            blocks[i][j] = block
+            blocks[j][i] = block.T
+    K = sp.bmat(blocks, format="csc")
+    solution = spsolve(K, force, permc_spec="MMD_AT_PLUS_A")
+    residual = np.linalg.norm(K @ solution - force) / np.linalg.norm(force)
+    if not residual < 1e-6:
+        raise ArithmeticError("thermal residual")
+    vectors = np.split(solution, np.cumsum([P.shape[1] for P, _ in reduced])[:-1])
+    u = np.column_stack([P @ v for (P, _), v in zip(reduced, vectors, strict=True)])
+    if np.any(u[~free]):
+        raise ArithmeticError("prescribed trace")
+    return u, float(residual)

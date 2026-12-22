@@ -54,3 +54,16 @@ def test_clamp_and_nonlinear_balance():
     assert not (body.trace @ v)[~free].any()
     r, _, J, f = body.residual(v)
     assert J > 0 and np.linalg.norm(r) < 1e-6 * np.linalg.norm(f)
+
+
+def test_uniform_heating_with_three_symmetry_planes():
+    from hidennbench.products.nonlinear import thermal_solution
+
+    vertices = np.vstack([np.zeros(3), np.eye(3)])
+    mesh = Mesh(vertices, np.array([[0, 1, 2, 3]]))
+    it = CHiDeNN(mesh, **SETTINGS)
+    fem = QuadraticFEM(mesh)
+    x = fem.nodes
+    u, r = thermal_solution(it, x, fem.conn_q, x != 0, [1200.0], [800.0], [0.001])
+    np.testing.assert_allclose(u, x * 0.001, atol=1e-15)
+    assert r < 1e-10
