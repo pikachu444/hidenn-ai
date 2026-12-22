@@ -51,10 +51,16 @@ struct Flow {
         throw runtime_error("return mapping");
     }
 };
+#ifdef HIDENN_LAYER_SECTION
+#include "section_five.hpp"
+#endif
 struct Hinge {
     int i,j,a,b,c,d;
     double ref=0,k=0,scale=0,limit=0,plastic=0,ep=0;
     V refnormal;
+#ifdef HIDENN_LAYER_SECTION
+    FivePointBending layer;
+#endif
 };
 struct Shape {
     int n,m;
@@ -84,12 +90,31 @@ struct Shape {
 #else
             warp[e]=X[v[0]]-X[v[1]]+X[v[2]]-X[v[3]];
 #endif
+#ifdef HIDENN_TRIANGLE_INERTIA
+            // In a three-node cell the empty fourth slot is not a physical
+            // vertex. Split inertia by interior angle / pi, invariant to
+            // relabelling (OpenCourant Starter, C3INMAS). The opposite
+            // point of each edge is the third vertex, never a padding slot.
+            const int corners=(v[2]==v[3]?3:4);
+            for(int l=0;l<corners;l++){
+                int i=v[l],j=v[(l+1)%corners],a=v[(l+2)%corners];
+                int b=corners==3?a:v[(l+3)%corners];
+                double fraction=.25;
+                if(corners==3){
+                    V s=X[j]-X[i],r=X[a]-X[i];
+                    fraction=atan2(len(cross(s,r)),dot(s,r))/M_PI;
+                    if(!(fraction>0 && fraction<1))throw runtime_error("triangle angle");
+                }
+                mass[i]+=fraction*mat.rho*area[e]*h[e];
+                gauge[i]=h[e];
+#else
             for(int l=0;l<4;l++){
                 int i=v[l],j=v[(l+1)%4],a=v[(l+2)%4],b=v[(l+3)%4];
                 mass[i]+=.25*mat.rho*area[e]*h[e];gauge[i]=h[e];
                 // A triangle repeats its last corner in the four-slot shell format.
                 // Keep its lumped mass, but never pair or clamp a padding edge.
                 if (i == j) continue;
+#endif
                 auto key=minmax(i,j);
                 auto it=edges.find(key);
                 if(it==edges.end()) edges.emplace(key,Hinge{i,j,a,b,-1,-1,0,0,0,0,0,0,{}});
@@ -171,6 +196,9 @@ struct Shape {
             double angle=atan2(dot(e,cross(na,nb)),dot(na,nb))-u.ref-u.plastic;
             if(angle>M_PI)angle-=2*M_PI;
             if(angle< -M_PI)angle+=2*M_PI;
+#ifdef HIDENN_LAYER_SECTION
+            double moment=u.layer.moment(mat,angle,u.k,u.scale,u.limit,elastic,dissip);
+#else
             double moment=u.k*angle,H,My=mat.yield(u.ep,H)*u.limit;
             if(abs(moment)>My){
                 double dp=(abs(moment)-My)/(u.k+H*u.limit*u.scale);
@@ -180,6 +208,7 @@ struct Shape {
                 dissip+=dp*(My+.5*H*u.limit*dp*u.scale);
             }
             elastic+=.5*moment*moment/u.k;
+#endif
             V fa=na*(moment*ia),fb=nb*(moment*ib);
             V fj=fa*(dot(e,a)*il)+fb*(dot(e,b)*il);
             f[u.i]+=fj-fa-fb;f[u.j]-=fj;
