@@ -2,6 +2,9 @@
 #include "impact_shell.cpp"
 #include <array>
 #include <limits>
+#ifdef HIDENN_WELD_SPIN
+#include "weld_spin.hpp"
+#endif
 struct Projection {V p; double a,b,c;};
 // Closest point on a triangle, including Voronoi edge and corner regions.
 static inline Projection closest(V p,V a,V b,V c) {
@@ -160,7 +163,7 @@ struct Platen {
     double halfwidth,halfheight,half_t,friction;
 };
 static double barrier(const Shape &s,const Platen &plate,const V *x,const V *v,V *f,
-                      double z,double vz,double &peak,double &energy){
+                      double z,double vz,double &peak,double &energy, double face_mass=0){
     double reaction=0;
     V origin=plate.centre+V{0,0,z};
     for(int i:s.active){
@@ -179,7 +182,20 @@ static double barrier(const Shape &s,const Platen &plate,const V *x,const V *v,V
             normal=d*(1/sep);
         }
         double k=.32*s.mat.E*s.gauge[i];
+#ifdef HIDENN_PLATE_VISCOSITY
+        // OpenCourant TYPE25, IVIS2=1. A finite analytic rigid platen has no
+        // face nodes here. Its mean nodal mass approximates the weighted mass.
+        if(!(face_mass>0))throw runtime_error("missing platen mass");
+        const double reduced=s.mass[i]*face_mass/(s.mass[i]+face_mass);
+        V dv=v[i]-V{0,0,vz};
+        double vn=dot(dv,normal);
+        V slip=dv-normal*vn;
+        double dashpot=.05*sqrt(2*k*reduced);
+        double pressure=max(0.,k*(gap-sep)-dashpot*vn);
+        V push=(normal-slip*(plate.friction/sqrt(.0001+dot(slip,slip))))*pressure;
+#else
         V push=contact(normal,v[i]-V{0,0,vz},gap-sep,k,s.mass[i],plate.friction);
+#endif
         reaction-=push.z;f[i]+=push;
         peak=max(peak,gap-sep);energy+=.5*k*(gap-sep)*(gap-sep);
     }
@@ -196,8 +212,20 @@ extern "C" int assembly(int n,int m,int nt,int ntools,int nw,const V *X,const in
     ContactList contact_list(model,links,nw);
     vector<V> x(X,X+n),v(n),f(n),before(n);
     vector<double> lengths(nw);
+#ifdef HIDENN_WELD_SPIN
+    vector<WeldSpin> joints;
+    for(int l=0;l<nw;l++)joints.emplace_back(model,links[2*l],links[2*l+1]);
+#endif
     for(int l=0;l<nw;l++)lengths[l]=len(X[links[2*l]]-X[links[2*l+1]]);
     double z=0,vz=-speed,t=0,peak=0,self_peak=0,dtprev=0,initial=.5*mass*speed*speed;
+    double face_mass=0;
+#ifdef HIDENN_PLATE_VISCOSITY
+    if(ntools==0){
+        int count_moving=count(moving,moving+n,1);
+        if(!count_moving)throw runtime_error("empty platen");
+        face_mass=mass/count_moving;
+    }
+#endif
     int cycles=0;
     for(int frame=1;frame<nt;frame++){
         int steps=ceil((times[frame]-t)/step);
@@ -206,7 +234,7 @@ extern "C" int assembly(int n,int m,int nt,int ntools,int nw,const V *X,const in
             fill(f.begin(),f.end(),V{});
             model.forces(x.data(),v.data(),f.data(),dt);
             double reaction=0;
-            if(ntools==0)reaction=barrier(model,*plate,x.data(),v.data(),f.data(),z,vz,peak,model.elastic);
+            if(ntools==0)reaction=barrier(model,*plate,x.data(),v.data(),f.data(),z,vz,peak,model.elastic,face_mass);
             for(int k=0;k<ntools;k++)
                 reaction+=tool_force(model,tools[k],x.data(),v.data(),f.data(),z,vz,peak,model.elastic);
             contact_list.detect(x.data(),self_peak,v.data(),f.data(),friction,&model.elastic);
@@ -215,8 +243,11 @@ extern "C" int assembly(int n,int m,int nt,int ntools,int nw,const V *X,const in
                 if(bc[i])continue;
                 v[i]+=f[i]*(kick/model.mass[i]);
             }
+#ifdef HIDENN_WELD_SPIN
+            for(auto &joint:joints)joint.project(x.data(),v.data());
+#endif
             for(int i:model.active) if(!bc[i]) x[i]+=v[i]*dt;
-            // Each two-node rigid body has a fixed length, free overall rotation.
+            // Enforce finite length after the drift, preserving pair centre of mass.
             for(int l=0;l<nw;l++){
                 int i=links[2*l],j=links[2*l+1];
                 V line=x[i]-x[j];
