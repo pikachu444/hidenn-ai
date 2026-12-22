@@ -80,6 +80,9 @@ struct ContactList {
                     int w=weld[i];if(w>=0 && (w==q[0]||w==q[1]||w==q[2]||w==q[3]))continue;
                     double gap=.5*(model.gauge[i]+model.th[e]);
                     for(int t=1;t<=2;t++){
+                        // A padded shell has one triangle. Its other fan face is
+                        // a segment with no area or well-defined barycentric map.
+                        if(q[0]==q[t] || q[t]==q[t+1] || q[t+1]==q[0]) continue;
                         V off=p-closest(p,a,x[q[t]],x[q[t+1]]).p;
                         if(dot(off,off)<(gap+pad)*(gap+pad))
                             pairs.push_back({i,q[0],q[t],q[t+1],gap});

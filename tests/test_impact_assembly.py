@@ -122,3 +122,35 @@ int main() {
     subprocess.run(["g++", "-std=c++17", "-I", str(ROOT / "src/hidennbench/solvers"),
                     str(source), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
+
+
+def test_contact_fan_excludes_padded_face(tmp_path):
+    """A candidate moving along a padded edge must see exactly one contact."""
+    source = tmp_path / "contact.cpp"
+    source.write_text(r"""
+#include "impact_assembly.cpp"
+#include <cassert>
+int main() {
+    V x[]={{0,0,0},{4,0,0},{0,4,0},{0,2,.9},{0,6,.9},{-4,2,.9}};
+    int q[]={0,1,2,2,3,4,5,5}, bc[6]={};
+    double area[]={8,8}, thickness[]={1,1}, mat[19]={7.85e-6,210,.3};
+    Shape s(6,2,x,q,nullptr,nullptr,bc,nullptr,area,thickness,mat);
+    ContactList list(s,nullptr,0);
+    V v[6]={}, f[6]={};
+    double peak=0, elastic=0;
+    list.detect(x,peak,v,f,0,&elastic);
+    int seen=0;
+    for(const auto& pair:list.pairs) {
+        assert(pair.a!=pair.b && pair.a!=pair.c && pair.b!=pair.c);
+        if(pair.i==3) seen++;
+    }
+    assert(seen==1 && elastic>0 && isfinite(elastic));
+    V net{};
+    for(V force:f) net+=force;
+    assert(len(net)<1e-10 && f[3].z>0);
+}
+""")
+    binary = tmp_path / "contact"
+    subprocess.run(["g++", "-std=c++17", "-I", str(ROOT / "src/hidennbench/solvers"),
+                    str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)
