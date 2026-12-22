@@ -13,7 +13,7 @@ dependencies = ["markdown-it-py", "jax>=0.4", "numpy", "scipy>=1.14", "matplotli
 where = ["src"]
 
 [tool.setuptools.package-data]
-"hidennbench.solvers" = ["neo3d.c", "*.cpp"]
+"hidennbench.solvers" = ["neo3d.c", "*.cpp", "*.hpp"]
 
 [project.optional-dependencies]
 test = ["pytest>=8", "meshio", "gmsh; platform_machine != 'aarch64'"]

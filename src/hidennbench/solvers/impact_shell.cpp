@@ -19,6 +19,9 @@ struct V {
 inline double dot(V a,V b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 inline V cross(V a,V b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x};}
 inline double len(V x){return sqrt(dot(x,x));}
+#ifdef HIDENN_OBJECTIVE_HOURGLASS
+#include "objective_hourglass.hpp"
+#endif
 struct State {double px=0,py=0,pg=0,ep=0;};
 struct Flow {
     double rho,E,nu,K,G;
@@ -62,7 +65,11 @@ struct Shape {
     vector<double> mass,gauge;
     vector<State> state;
     vector<Hinge> hinges;
+#ifdef HIDENN_OBJECTIVE_HOURGLASS
+    vector<HourglassMode> warp;
+#else
     vector<V> warp;
+#endif
     vector<int> active;
     double dissip=0,elastic=0,peak_ep=0;
     Shape(int n_,int m_,const V* x_,const int* q,const int* p,const int* id,const int* bc,
@@ -72,7 +79,11 @@ struct Shape {
         map<pair<int,int>,Hinge> edges;
         for(int e=0;e<m;e++){
             const int *v=Q+4*e;
+#ifdef HIDENN_OBJECTIVE_HOURGLASS
+            warp[e].prepare(X,v);
+#else
             warp[e]=X[v[0]]-X[v[1]]+X[v[2]]-X[v[3]];
+#endif
             for(int l=0;l<4;l++){
                 int i=v[l],j=v[(l+1)%4],a=v[(l+2)%4],b=v[(l+3)%4];
                 mass[i]+=.25*mat.rho*area[e]*h[e];gauge[i]=h[e];
@@ -131,6 +142,10 @@ struct Shape {
             for(int j=ptr[e];j<ptr[e+1];j++)
                 f[idx[j]]-=p*grad[2*j]+r*grad[2*j+1];
             const int *u=Q+4*e;
+#ifdef HIDENN_OBJECTIVE_HOURGLASS
+            double kh=.006*mat.G*th[e],cv=.025*sqrt(kh*mat.rho*vol);
+            warp[e].apply(u,x,v,f,kh,cv,dt,elastic,dissip);
+#else
             // Small reduced-integration stabilization, zero for affine flat fields.
             V h=x[u[0]]-x[u[1]]+x[u[2]]-x[u[3]]-warp[e];
             V dh=v[u[0]]-v[u[1]]+v[u[2]]-v[u[3]];
@@ -138,6 +153,7 @@ struct Shape {
             V hg=h*kh+dh*cv;
             elastic+=.5*kh*dot(h,h);dissip+=dt*cv*dot(dh,dh);
             f[u[0]]-=hg;f[u[1]]+=hg;f[u[2]]-=hg;f[u[3]]+=hg;
+#endif
         }
         for(auto &u:hinges){
             V e=x[u.j]-x[u.i];
