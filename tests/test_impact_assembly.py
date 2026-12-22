@@ -87,3 +87,38 @@ int main() {
     subprocess.run(['g++','-std=c++17','-I',str(ROOT/'src/hidennbench/solvers'),
                     str(driver),'-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
+
+
+def test_triangle_padding_carries_mass_but_never_bends(tmp_path):
+    """A repeated slot at a clamp or on two adjacent triangles is not an edge."""
+    source = tmp_path / "padding.cpp"
+    source.write_text(r"""
+#include "impact_assembly.cpp"
+#include <cassert>
+int main() {
+    V x[]={{0,0,0},{1,0,0},{1,1,0},{0,1,0}};
+    double areas[]={.5,.5}, thickness[]={1,1}, material[19]={2,210,.3};
+    int triangles[]={0,1,2,2, 3,0,2,2}, quad[]={0,1,2,3};
+    int free_bc[]={0,0,0,0}, fixed[]={1,1,1,1};
+    auto check=[&](int *q,int count,int *bc,int expected) {
+        Shape s(4,count,x,q,nullptr,nullptr,bc,nullptr,areas,thickness,material);
+        assert(s.hinges.size()==expected);
+        for (const auto& edge:s.hinges) {
+            assert(edge.i!=edge.j && isfinite(edge.k) && edge.k>0 && isfinite(edge.ref));
+        }
+        double total=0;
+        for(double m:s.mass) total+=m;
+        assert(total==count);
+        if(q==triangles) assert(s.mass[2]==.5*count);
+    };
+    check(quad,1,fixed,4);
+    check(triangles,1,free_bc,0);
+    check(triangles,1,fixed,3);
+    check(triangles,2,free_bc,1);
+    check(triangles,2,fixed,5);
+}
+""")
+    binary = tmp_path / "padding"
+    subprocess.run(["g++", "-std=c++17", "-I", str(ROOT / "src/hidennbench/solvers"),
+                    str(source), "-o", str(binary)], check=True)
+    subprocess.run([str(binary)], check=True)

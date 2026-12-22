@@ -76,6 +76,9 @@ struct Shape {
             for(int l=0;l<4;l++){
                 int i=v[l],j=v[(l+1)%4],a=v[(l+2)%4],b=v[(l+3)%4];
                 mass[i]+=.25*mat.rho*area[e]*h[e];gauge[i]=h[e];
+                // A triangle repeats its last corner in the four-slot shell format.
+                // Keep its lumped mass, but never pair or clamp a padding edge.
+                if (i == j) continue;
                 auto key=minmax(i,j);
                 auto it=edges.find(key);
                 if(it==edges.end()) edges.emplace(key,Hinge{i,j,a,b,-1,-1,0,0,0,0,0,0,{}});

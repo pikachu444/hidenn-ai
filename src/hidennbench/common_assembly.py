@@ -65,7 +65,11 @@ def compute(a,lib,step):
     rc=fn(n,len(q),len(times),len(tools),len(links),x,q,ptr,idx,bc,moving,links,dN,area,
           t,a['material'],tools,plate,times,p['mass'],p['velocity'],step,p['friction'],pred,diag)
     if rc or not np.isfinite(pred).all() or not np.isfinite(diag).all():
-        raise ArithmeticError(f'integration failed {rc}, last complete diagnostics {diag[np.count_nonzero(diag[:,0])]}')
+        # A failure on the first cycle writes a zero cycle counter.
+        frame = -100 - rc
+        if 0 < frame < len(diag):
+            raise ArithmeticError(f'integration failed {rc}, failed frame diagnostics {diag[frame]}')
+        raise ArithmeticError(f'integration failed {rc}')
     check(not np.any(pred[:,bc==1]),'fixed nodes moved')
     if len(links):
         span=x[links[:,0]]-x[links[:,1]]
