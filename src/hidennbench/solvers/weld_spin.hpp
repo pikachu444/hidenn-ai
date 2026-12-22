@@ -70,6 +70,9 @@ struct WeldSpin {
         // Orthogonalize the six constraint rows in the inverse mass metric.
         // This avoids a penalty spring and never increases kinetic energy.
         for(int k=0;k<6;++k){
+            double original=0;
+            for(size_t j=0;j<nodes.size();++j)
+                original+=dot(jac[j][k],jac[j][k])*invmass[j];
             for(int l=0;l<k;++l){
                 double coeff=0;
                 for(size_t j=0;j<nodes.size();++j)
@@ -81,7 +84,13 @@ struct WeldSpin {
                 n2+=dot(jac[j][k],jac[j][k])*invmass[j];
                 defect+=dot(jac[j][k],v[nodes[j]]);
             }
-            if(!(n2>1.e-24))throw runtime_error("dependent weld rows");
+            if(!isfinite(n2))throw runtime_error("nonfinite weld rows");
+            // On a clamped coupon, a spin condition may already follow
+            // from the translational constraints. Drop its null direction.
+            if(n2 <= numeric_limits<double>::epsilon()*original){
+                for(auto &r:jac)r[k]=V{};
+                continue;
+            }
             double inv=1./sqrt(n2);
             for(size_t j=0;j<nodes.size();++j){
                 jac[j][k]=jac[j][k]*inv;

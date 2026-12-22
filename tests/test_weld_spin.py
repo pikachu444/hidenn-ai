@@ -37,6 +37,20 @@ int main(){
             error+=dot(weld.jac[j][k],v[weld.nodes[j]]);
         assert(abs(error)<1.e-10);
     }
+    // Homogeneous clamps leave fewer independent velocity directions.
+    for(int k:{1,2,5,6})bc[k]=1;
+    for(int k=0;k<4;++k)X[4+k]=X[k]+V{0,0,1};
+    WeldSpin clamped(model,0,4);
+    V pulse[8]={};
+    pulse[7].z=5;
+    clamped.project(X,pulse);
+    clamped.gradients(X);
+    for(int k=0;k<6;++k){
+        double err=0;
+        for(size_t j=0;j<clamped.nodes.size();j++)
+            err+=dot(clamped.jac[j][k],pulse[clamped.nodes[j]]);
+        assert(abs(err)<1.e-10);
+    }
     V f[8]={},w[8]={};
     Platen plate{{5,5,1.7},{1,0,0},{0,0,-1},10,10,.5,0};
     double peak=0,energy=0;
