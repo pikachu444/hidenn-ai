@@ -44,3 +44,24 @@ def test_pgd_converges_to_grid_solutions():
     assert max(errs_g) < 1e-4, max(errs_g)
     e = [h["energy"] for h in res.history]
     assert all(b <= a + 1e-12 * abs(a) for a, b in zip(e, e[1:])), "energy must not increase"
+
+
+def test_galerkin_accepts_dependent_modes():
+    fam, (K1, K2, f1, f2) = _family()
+    res = PGDSolver(fam, K1 + K2, verbose=False).solve(max_modes=3, tol=1e-10)
+    mu = np.array([[d.nodes[0] for d in fam.dims]])
+    expected = res.evaluate_galerkin(fam, mu)
+    twice = [0, 1, 2, 2]
+    res.U, res.F = res.U[twice], [f[twice] for f in res.F]
+    res.Q, res.Fv = res.Q[:, :, twice][:, :, :, twice], res.Fv[:, :, twice]
+    exact = np.linalg.solve
+
+    def singular(*args):
+        raise np.linalg.LinAlgError("Singular matrix")
+
+    np.linalg.solve = singular
+    try:
+        actual = res.evaluate_galerkin(fam, mu)
+    finally:
+        np.linalg.solve = exact
+    assert np.allclose(actual, expected, rtol=1e-8, atol=1e-10 * abs(expected).max())
