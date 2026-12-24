@@ -12,9 +12,12 @@ Python bindings from your system distribution or SDK into the environment.
 PyPI does not provide the required Gmsh wheel on that platform.
 
 ```sh
-python -m pip install ".[test]"
+python -m pip install -e ".[test]"
 python -m pytest -q
 ```
+
+The full suite takes about ten minutes on four cores, mostly the 3D C-HiDeNN
+patch tests in `tests/test_patch3d.py`. Every push runs the suite without them.
 
 Run the portable regression checks from an installed wheel with
 `python -I -m unittest discover -s hidennbench.checks -v`. The complete suite
