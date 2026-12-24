@@ -16,6 +16,9 @@ python -m pip install ".[test]"
 python -m pytest -q
 ```
 
+The full suite takes about ten minutes on four cores, mostly the 3D C-HiDeNN
+patch tests in `tests/test_patch3d.py`. Every push runs the suite without them.
+
 Run the portable regression checks from an installed wheel with
 `python -I -m unittest discover -s hidennbench.checks -v`. The complete suite
 also runs tests from this repository's tests directory. The synthetic

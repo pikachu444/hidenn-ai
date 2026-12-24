@@ -1,0 +1,28 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+      OMP_NUM_THREADS: "2"
+      JAX_PLATFORMS: cpu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install ".[test]"
+      # The 3D C-HiDeNN patch tests take several minutes; run them locally with a plain "pytest".
+      - run: >
+          python -m pytest -q
+          --deselect tests/test_patch3d.py::test_chidenn_patch_3d_nitsche
+          --deselect tests/test_patch3d.py::test_chidenn_streamed_stiffness
