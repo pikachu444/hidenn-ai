@@ -209,7 +209,12 @@ class PGDResult:
             cb = np.array([np.prod([la[q] @ fam.B[l, q] for q in range(len(fam.aff))]) for l in range(fam.B.shape[0])])
             Kr = np.einsum("t,g,tgjk->jk", ca, lg, self.Q)
             fr = np.einsum("l,g,lgk->k", cb, lg, self.Fv)
-            out[s_] = np.linalg.solve(Kr, fr) @ self.U
+            try:
+                c = np.linalg.solve(Kr, fr)
+            except np.linalg.LinAlgError:
+                # Linearly dependent modes: any solution gives the same field, take the shortest.
+                c = np.linalg.lstsq(Kr, fr, rcond=1e-13)[0]
+            out[s_] = c @ self.U
         return out
 
 
