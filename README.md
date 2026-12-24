@@ -12,7 +12,7 @@ Python bindings from your system distribution or SDK into the environment.
 PyPI does not provide the required Gmsh wheel on that platform.
 
 ```sh
-python -m pip install ".[test]"
+python -m pip install -e ".[test]"
 python -m pytest -q
 ```
 
